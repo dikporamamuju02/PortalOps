@@ -1,0 +1,97 @@
+/* SIAP Data — layar Admin (dashboard, tabel, kanban, detail, akun). Memakai helper dari app.js */
+let av = 'dash', q = '', fst = 'Semua', fjn = 'Semua', AK = null, sel = null, pre = null;
+const STS = Object.keys(ST), when = t => { const m = (Date.now() - new Date(t)) / 6e4; return m < 60 ? Math.max(1, m | 0) + ' mnt lalu' : m < 1440 ? (m / 60 | 0) + ' jam lalu' : (m / 1440 | 0) + ' hari lalu'; };
+const cnt = s => rows().filter(o => o.status === s).length;
+
+function adminRender(a) {
+  document.body.classList.add('adm');
+  const body = { dash: dashV, tabel: tabelV, kanban: kanbanV, akun: akunV }[av]();
+  a.innerHTML = `<aside class="side"><div style="padding:6px 10px 14px"><b>SIAP Data</b><div class="mu">Dinas Pendidikan</div></div>
+  ${[['dash', '🏠', 'Beranda'], ['tabel', '📥', 'Pengajuan'], ['kanban', '🗂', 'Kanban'], ['akun', '👥', 'Akun']].map(([k, i, l]) => `<button data-a="${k}" class="${av === k ? 'on' : ''}">${i} ${l}${k === 'tabel' ? `<span class="bd">${cnt('Menunggu')}</span>` : ''}</button>`).join('')}
+  <button id="tm2">🌓 Tema</button><button class="lg" id="adout" style="margin-top:auto">↩ Keluar</button></aside><main class="main">${body}</main><div class="dr" id="dr"></div>`;
+  a.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { av = b.dataset.a; if (av === 'akun' && !AK) loadAk(); adminRender(a); });
+  $('#tm2').onclick = toggleTema; $('#adout').onclick = () => { document.body.classList.remove('adm'); logout(); };
+  if (av === 'tabel') bindTabel(); if (av === 'kanban') bindKanban(); if (av === 'akun') bindAkun(); if (sel) openDr(sel, pre);
+}
+const skA = () => '<div class="sk"></div>'.repeat(3);
+
+// ---- Beranda ----
+function dashV() {
+  if (!DATA) return skA(); const r = rows(), n = {};
+  STS.forEach(s => n[s] = cnt(s));
+  const hari = [...Array(7)].map((_, i) => { const d = new Date(Date.now() - (6 - i) * 864e5), k = d.toISOString().slice(0, 10); return [d.toLocaleDateString('id-ID', { weekday: 'short' }), r.filter(o => o.tanggal.slice(0, 10) === k).length]; });
+  const mx = Math.max(1, ...hari.map(h => h[1])), pts = hari.map((h, i) => [20 + i * 90, 150 - h[1] / mx * 120]);
+  const ln = pts.map(p => p.join(',')).join(' '), jn = Object.keys(MENU).map(k => [MENU[k].t, r.filter(o => o.jenis === k).length]), jm = Math.max(1, ...jn.map(x => x[1]));
+  return `<p class="mu">${new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p><h1>Selamat datang, Admin Dapodik</h1>
+  <div class="cards4">${STS.map(s => `<div class="card"><span class="pill ${ST[s][0]}">${ST[s][1]} ${s}</span><b>${n[s]}</b><span class="mu">${s === 'Menunggu' ? 'Perlu diperiksa' : 'pengajuan'}</span></div>`).join('')}</div>
+  <div class="two"><div class="card"><div class="row"><div><h2 style="margin:0">Pengajuan masuk</h2><span class="mu">7 hari terakhir · total ${r.length}</span></div></div>
+    <svg viewBox="0 0 560 190" style="width:100%"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2F7BFF" stop-opacity=".4"/><stop offset="1" stop-color="#2F7BFF" stop-opacity="0"/></linearGradient></defs>
+    <polygon points="${ln} ${pts[6][0]},150 ${pts[0][0]},150" fill="url(#g)"/><polyline points="${ln}" fill="none" stroke="#2F7BFF" stroke-width="3" stroke-linejoin="round" stroke-dasharray="1200" stroke-dashoffset="1200"><animate attributeName="stroke-dashoffset" to="0" dur=".9s" fill="freeze"/></polyline>
+    ${pts.map((p, i) => `<circle cx="${p[0]}" cy="${p[1]}" r="4" fill="#2F7BFF"><title>${hari[i][0]}: ${hari[i][1]}</title></circle><text x="${p[0]}" y="176" style="fill:var(--t2)" font-size="12" text-anchor="middle">${hari[i][0]}</text>`).join('')}</svg></div>
+  <div class="card"><h2 style="margin:0 0 8px">Perlu tindakan</h2>${r.filter(o => o.status === 'Menunggu').slice(-5).reverse().map(o => `<div class="row" style="border-bottom:1px solid var(--bd);padding:8px 0;cursor:pointer" data-o="${o.id}"><div><span class="mono mu">${o.id}</span><br><b>${esc(o.sekolah)}</b><div class="mu">${MENU[o.jenis].t}</div></div><span class="mu">${when(o.tanggal)}</span></div>`).join('') || '<p class="mu">Semua sudah diproses 🎉</p>'}</div></div>
+  <div class="card"><h2 style="margin:0 0 8px">Pengajuan per jenis</h2>${jn.map(([t, c]) => `<div class="row"><span>${t}</span><b>${c}</b></div><div class="bar"><i style="width:${c / jm * 100}%"></i></div>`).join('')}</div>`;
+}
+
+// ---- Tabel ----
+function tabelV() {
+  if (!DATA) return skA();
+  const r = rows().filter(o => (fst === 'Semua' || o.status === fst) && (fjn === 'Semua' || o.jenis === fjn) && (!q || [o.sekolah, o[MENU[o.jenis].j], o.nisn, o.nik, o.nuptk, o.id].join(' ').toLowerCase().includes(q)));
+  return `<h1>Pengajuan</h1><p class="mu">Kelola dan proses pengajuan dari ${new Set(rows().map(o => o.npsn)).size} sekolah</p>
+  <div class="row" style="gap:8px;flex-wrap:wrap"><input id="q" placeholder="Cari sekolah, nama, NISN, NIK, NUPTK…" value="${esc(q)}" style="flex:1;min-width:200px"><select id="fj" style="width:auto"><option>Semua</option>${Object.keys(MENU).map(k => `<option value="${k}" ${fjn === k ? 'selected' : ''}>${MENU[k].t}</option>`).join('')}</select></div>
+  <div class="chips">${['Semua', ...STS].map(s => `<button class="pill ${s === fst ? 's1' : ''}" data-fs="${s}" style="${s === fst ? '' : 'color:var(--t2)'}">${s} (${s === 'Semua' ? rows().length : cnt(s)})</button>`).join('')}</div>
+  <div class="card tw"><table><thead><tr><th>ID</th><th>Sekolah</th><th>Subjek</th><th>Jenis</th><th>Tanggal</th><th>Status</th></tr></thead><tbody>${r.slice(0, 100).map(o => `<tr data-o="${o.id}"><td class="mono">${o.id}</td><td>${esc(o.sekolah)}</td><td>${esc(o[MENU[o.jenis].j])}</td><td class="mu">${MENU[o.jenis].t}</td><td class="mu">${when(o.tanggal)}</td><td>${pill(o.status)}</td></tr>`).join('') || '<tr><td colspan="6" class="mu">Tidak ada pengajuan yang cocok.</td></tr>'}</tbody></table><p class="mu">Menampilkan ${Math.min(100, r.length)} dari ${r.length} pengajuan</p></div>`;
+}
+function bindTabel() {
+  const rr = () => adminRender($('#app')); $('#q').oninput = e => { q = e.target.value.toLowerCase(); clearTimeout(window._qt); window._qt = setTimeout(() => { rr(); const i = $('#q'); i.focus(); i.setSelectionRange(99, 99); }, 250); };
+  $('#fj').onchange = e => { fjn = e.target.value; rr(); }; document.querySelectorAll('[data-fs]').forEach(b => b.onclick = () => { fst = b.dataset.fs; rr(); });
+}
+
+// ---- Kanban ----
+function kanbanV() {
+  if (!DATA) return skA();
+  return `<div class="row"><div><h1>Papan Kanban</h1><p class="mu">Geser kartu antar kolom atau tekan Ubah status</p></div></div><div class="kan">${STS.map(s => { const c = rows().filter(o => o.status === s).slice(0, 30);
+    return `<div class="col" data-col="${s}"><div class="row"><b>${pill(s)}</b><span class="mu">${cnt(s)}</span></div><div style="margin-top:10px">${c.map(o => `<div class="kc" draggable="true" data-o="${o.id}"><div class="row"><span class="mono mu">${o.id}</span><span class="mu">${when(o.tanggal)}</span></div><b>${esc(o[MENU[o.jenis].j])}</b><div class="mu">${esc(o.sekolah)}</div><div class="row" style="margin-top:6px"><span class="mu">${MENU[o.jenis].t}</span><button class="btn g sm" data-u="${o.id}">⇄ Ubah</button></div></div>`).join('') || '<p class="mu" style="text-align:center;padding:40px 0">Tarik kartu ke sini</p>'}</div></div>`; }).join('')}</div>`;
+}
+function bindKanban() {
+  document.querySelectorAll('.kc').forEach(k => k.ondragstart = e => e.dataTransfer.setData('t', k.dataset.o));
+  document.querySelectorAll('.col').forEach(c => { c.ondragover = e => { e.preventDefault(); c.classList.add('ov'); }; c.ondragleave = () => c.classList.remove('ov');
+    c.ondrop = e => { e.preventDefault(); c.classList.remove('ov'); const id = e.dataTransfer.getData('t'), o = rows().find(x => x.id === id); if (!o || o.status === c.dataset.col) return; if (c.dataset.col === 'Ditolak') return openDr(id, 'Ditolak'); simpan(id, c.dataset.col, o.catatan); }; });
+  document.querySelectorAll('[data-u]').forEach(b => b.onclick = e => { e.stopPropagation(); openDr(b.dataset.u); });
+}
+
+// ---- Detail + simpan (optimistik) ----
+document.addEventListener('click', e => { const o = e.target.closest('[data-o]'); if (o && document.body.classList.contains('adm') && !e.target.closest('[data-u]')) openDr(o.dataset.o); });
+function openDr(id, st) {
+  const o = rows().find(x => x.id === id); if (!o) return; sel = id; pre = st; const M = MENU[o.jenis], cur = st || o.status, dr = $('#dr');
+  dr.innerHTML = `<div class="row"><span class="mono mu">${o.id}</span><button class="btn g sm" id="x">✕</button></div><h2 style="margin:8px 0 0">${esc(o[M.j])}</h2><p class="mu">${esc(o.sekolah)} · NPSN ${esc(o.npsn)} · ${M.t}</p>
+  <div class="card">${Object.keys(o).filter(k => !['jenis', 'id', 'tanggal', 'npsn', 'sekolah', 'file_url', 'status', 'catatan', 'diperbarui'].includes(k) && o[k]).map(k => `<div class="row"><span class="mu">${k.replace(/_/g, ' ')}</span><span class="mono">${esc(o[k])}</span></div>`).join('')}</div>
+  ${o.file_url ? `<a class="btn g" style="display:block;text-align:center;text-decoration:none;line-height:48px" href="${esc(o.file_url)}" target="_blank" rel="noopener">📎 Buka berkas pendukung</a>` : '<p class="mu">Tidak ada berkas pendukung.</p>'}
+  <label>Ubah status</label><div class="seg" id="sg">${STS.map(s => `<button data-st="${s}" class="${s === cur ? 'on' : ''}">${ST[s][1]} ${s}</button>`).join('')}</div>
+  <label>Catatan untuk sekolah ${cur === 'Ditolak' ? '<span class="req">* wajib</span>' : ''}</label><textarea id="ct" placeholder="Tulis catatan atau alasan penolakan…">${esc(o.catatan)}</textarea>
+  <button class="btn" id="sv">Simpan</button><p class="mu" style="margin-top:14px">Diperbarui ${when(o.diperbarui)}</p>`;
+  dr.classList.add('open'); let ns = cur;
+  $('#x').onclick = () => { sel = pre = null; dr.classList.remove('open'); };
+  $('#sg').onclick = e => { const b = e.target.closest('button'); if (!b) return; ns = b.dataset.st; document.querySelectorAll('#sg button').forEach(x => x.classList.toggle('on', x === b)); };
+  $('#sv').onclick = () => { if (ns === 'Ditolak' && !$('#ct').value.trim()) return toast('Isi catatan alasan penolakan.', 1); simpan(id, ns, $('#ct').value); sel = pre = null; dr.classList.remove('open'); };
+}
+async function simpan(id, status, catatan) {
+  const o = rows().find(x => x.id === id), lama = { status: o.status, catatan: o.catatan };
+  o.status = status; o.catatan = catatan || ''; o.diperbarui = new Date().toISOString(); localStorage.setItem('data_' + S.me.username, JSON.stringify(DATA)); adminRender($('#app'));
+  const r = await api('setStatus', { id, status, catatan });
+  if (!r.success) { Object.assign(o, lama); adminRender($('#app')); return toast(r.message, 1); } toast('Status ' + id + ' → ' + status);
+}
+
+// ---- Akun ----
+async function loadAk() { const r = await api('akunList'); if (r.success) { AK = r.data; adminRender($('#app')); } else toast(r.message, 1); }
+function akunV() {
+  return `<div class="row"><div><h1>Kelola Akun</h1><p class="mu">${AK ? AK.length : '…'} akun operator & kepala sekolah</p></div></div>
+  <div class="card"><div class="row" style="gap:8px;flex-wrap:wrap"><input id="au" placeholder="Nama pengguna" style="flex:1;min-width:140px"><input id="an" placeholder="NPSN" style="flex:1;min-width:100px" inputmode="numeric"><input id="as" placeholder="Nama sekolah" style="flex:2;min-width:160px"><select id="ar" style="width:auto"><option value="operator">Operator</option><option value="kepsek">Kepala sekolah</option></select><button class="btn sm" id="at">+ Tambah akun</button></div><div id="am"></div></div>
+  <div class="card tw">${AK ? `<table><thead><tr><th>Sekolah</th><th>NPSN</th><th>Peran</th><th>Status</th><th></th></tr></thead><tbody>${AK.map(a => `<tr style="cursor:default"><td>${esc(a.sekolah)}<div class="mu mono">${esc(a.username)}</div></td><td class="mono">${esc(a.npsn)}</td><td>${a.role === 'kepsek' ? 'Kepala sekolah' : 'Operator'}</td><td><button class="pill ${a.aktif ? 's2' : ''}" style="background:none;cursor:pointer;min-height:32px" data-t="${esc(a.username)}">${a.aktif ? '● Aktif' : '⊘ Nonaktif'}</button></td><td><button class="btn g sm" data-r="${esc(a.username)}">↻ Reset sandi</button></td></tr>`).join('') || '<tr><td colspan="5" class="mu">Belum ada akun.</td></tr>'}</tbody></table>` : skA()}</div>`;
+}
+function bindAkun() {
+  $('#at').onclick = async () => { const r = await api('akunTambah', { username: $('#au').value.trim(), npsn: $('#an').value.trim(), sekolah: $('#as').value.trim(), role: $('#ar').value }); if (!r.success) return toast(r.message, 1); $('#am').innerHTML = `<div class="warn">${esc(r.message)} Sandi: <b class="mono">${esc(r.sandi)}</b></div>`; loadAk(); };
+  document.querySelectorAll('[data-t]').forEach(b => b.onclick = async () => { const a = AK.find(x => x.username === b.dataset.t); a.aktif = !a.aktif; adminRender($('#app')); const r = await api('akunUbah', { username: a.username, aktif: a.aktif }); if (!r.success) { a.aktif = !a.aktif; adminRender($('#app')); toast(r.message, 1); } });
+  document.querySelectorAll('[data-r]').forEach(b => b.onclick = async () => { const r = await api('akunUbah', { username: b.dataset.r, resetSandi: true }); r.success ? ($('#am').innerHTML = `<div class="warn">${esc(b.dataset.r)} — ${esc(r.message)} Sandi: <b class="mono">${esc(r.sandi)}</b></div>`) : toast(r.message, 1); });
+}
+// Muat data admin & prefetch daftar akun saat senggang (tanpa menunda tampilan)
+if (S && S.me.role === 'admin') (window.requestIdleCallback || setTimeout)(() => { if (!AK) loadAk(); });

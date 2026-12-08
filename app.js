@@ -1,0 +1,95 @@
+/* SIAP Data — frontend. Tahap 1: login + area operator/kepala sekolah. */
+const $ = s => document.querySelector(s), esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const ST = { 'Menunggu': ['s0', '⏱'], 'Dalam proses': ['s1', '⟳'], 'Disetujui': ['s2', '✓'], 'Ditolak': ['s3', '✕'] };
+const pill = s => `<span class="pill ${ST[s][0]}">${ST[s][1]} ${s}</span>`;
+const F = (n, l, p, o = {}) => ({ n, l, p, ...o }), KELAS = F('x', '', '');
+const MENU = {
+  rombel: { t: 'Perbaikan salah rombel', i: '👥', d: 'Pindahkan siswa yang tercatat di kelas yang keliru.', f: [F('nama_siswa', 'Nama siswa', 'Contoh: Ahmad Fauzi Pratama'), F('nisn', 'NISN', '10 digit angka', { len: 10 }), F('nik', 'NIK', '16 digit angka', { len: 16 }), F('ttl', 'Tempat & tanggal lahir', 'Contoh: Bandung, 14 Mei 2015'), F('nama_ibu', 'Nama ibu', ''), F('kelas_seharusnya', 'Kelas seharusnya', 'Contoh: Kelas 4B')], j: 'nama_siswa' },
+  guru: { t: 'Perbaikan data guru', i: '🧑‍🏫', d: 'Mutasi, pengajuan NUPTK, atau perbaikan identitas.', f: [F('jenis_pengajuan', 'Jenis pengajuan', '', { opt: ['Mutasi', 'Pengajuan NUPTK', 'Perbaikan identitas'] }), F('nama_guru', 'Nama guru', ''), F('nuptk', 'NUPTK', ''), F('nip', 'NIP', 'Boleh dikosongkan', { opsi: 1 }), F('nik', 'NIK', '16 digit angka', { len: 16 })], j: 'nama_guru' },
+  reset: { t: 'Reset akun Dapodik guru', i: '🔑', d: 'Minta reset akun Dapodik milik guru.', f: [F('nama_guru', 'Nama guru', ''), F('nuptk_nik', 'NUPTK atau NIK', ''), F('alasan', 'Alasan reset', '', { area: 1 })], j: 'nama_guru' },
+  kode: { t: 'Kode registrasi sekolah', i: '🏫', d: 'Minta kode registrasi baru untuk instalasi Dapodik.', f: [F('npsn_sekolah', 'NPSN', '8 digit'), F('nama_operator', 'Nama operator', ''), F('alasan', 'Alasan permintaan', '', { area: 1 })], j: 'nama_operator' },
+  pdbaru: { t: 'Peserta didik baru', i: '🎓', d: 'Pengajuan input siswa baru atau mutasi masuk.', f: [F('nama_siswa', 'Nama siswa', ''), F('nisn', 'NISN', '10 digit angka', { len: 10 }), F('nik', 'NIK', '16 digit angka', { len: 16 }), F('ttl', 'Tempat & tanggal lahir', ''), F('nama_ibu', 'Nama ibu', ''), F('kelas_tujuan', 'Kelas tujuan', 'Contoh: Kelas 1A')], j: 'nama_siswa' }
+};
+let S = JSON.parse(localStorage.getItem('sesi') || 'null'), view = 'home', DATA = null;
+
+// ---- API: dedupe baca + SWR localStorage ----
+const inflight = {};
+async function api(action, data, tok = true) {
+  const k = action === 'list' ? 'list' : null;
+  if (k && inflight[k]) return inflight[k];
+  const p = fetch(APP_CONFIG.GAS_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, token: tok ? S?.token : undefined, data }) })
+    .then(r => r.json()).then(r => { if (r.code === 'AUTH') { logout(); } return r; })
+    .catch(() => ({ success: false, message: 'Tidak bisa terhubung ke server. Periksa koneksi internet.' }));
+  if (k) { inflight[k] = p; p.finally(() => delete inflight[k]); }
+  return p;
+}
+function toast(m, err) { const t = $('#toast'); t.textContent = m; t.className = 'show' + (err ? ' err' : ''); clearTimeout(t._t); t._t = setTimeout(() => t.className = '', 3200); }
+async function muat(force) { // render dari cache lokal dulu, lalu segarkan di latar
+  const c = JSON.parse(localStorage.getItem('data_' + S.me.username) || 'null');
+  if (c && !DATA) { DATA = c; render(); }
+  if (!c || force || Date.now() - (c.at || 0) > 20000) { const r = await api('list'); if (r.success) { DATA = { rows: r.data, at: Date.now() }; localStorage.setItem('data_' + S.me.username, JSON.stringify(DATA)); render(); } else if (!c) { toast(r.message, 1); } }
+}
+function toggleTema() { const t = document.documentElement.dataset.tema === 'light' ? 'dark' : 'light'; document.documentElement.dataset.tema = t; try { localStorage.setItem('tema', t); } catch (e) {} document.querySelector('meta[name=theme-color]').content = t === 'light' ? '#F4F6FB' : '#05070D'; }
+const logout = () => { localStorage.removeItem('sesi'); S = null; DATA = null; render(); };
+
+// ---- Tampilan ----
+function render() {
+  const a = $('#app');
+  if (!S) return a.innerHTML = loginView(), bindLogin();
+  if (S.me.role === 'admin') return adminRender(a);
+  a.innerHTML = ({ home: homeView, form: formView, list: listView })[view]() + nav(); bindNav(); if (view === 'form') bindForm();
+}
+function loginView() {
+  return `<div class="card" style="margin-top:12vh"><button class="btn g sm" id="tm" aria-label="Ganti tema" style="float:right">🌓 Tema</button><h1>SIAP Data</h1><p class="mu">Pengajuan data sekolah, tercatat dan terpantau.</p>
+  <label for="u">Nama pengguna <span class="req">*</span></label><input id="u" autocomplete="username" autocapitalize="none">
+  <label for="p">Kata sandi <span class="req">*</span></label><input id="p" type="password" autocomplete="current-password">
+  <button class="btn" id="go">Masuk</button><p class="mu" style="text-align:center">Akun didaftarkan oleh Admin Dapodik Dinas Pendidikan.</p></div>`;
+}
+function bindLogin() {
+  const go = async () => { const b = $('#go'); b.disabled = true; b.textContent = 'Memproses…'; const r = await api('login', { username: $('#u').value, password: $('#p').value }, false); b.disabled = false; b.textContent = 'Masuk';
+    if (!r.success) return toast(r.message, 1); S = { token: r.token, me: r.me }; localStorage.setItem('sesi', JSON.stringify(S)); view = 'home'; render(); muat(true); };
+  $('#tm').onclick = toggleTema; $('#go').onclick = go; $('#p').onkeydown = e => e.key === 'Enter' && go();
+}
+const nav = () => { const ok = S.me.role === 'operator'; return `<nav>${[['home', '🏠', 'Beranda'], ...(ok ? [['form', '📝', 'Ajukan']] : []), ['list', '📋', 'Pengajuan'], ['tema', '🌓', 'Tema'], ['out', '👤', 'Keluar']].map(([k, i, l]) => `<button data-v="${k}" class="${view === k ? 'on' : ''}"><div>${i}</div>${l}</button>`).join('')}</nav>`; };
+function bindNav() { document.querySelectorAll('nav button').forEach(b => b.onclick = () => { if (b.dataset.v === 'tema') return toggleTema(); if (b.dataset.v === 'out') return logout(); view = b.dataset.v; render(); }); }
+const rows = () => DATA?.rows || [], skel = () => '<div class="sk"></div>'.repeat(4);
+function homeView() {
+  const ok = S.me.role === 'operator', r = rows().slice(0, 5);
+  return `<p class="mu">${new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p><h1>Selamat datang,<br>${esc(S.me.sekolah)}</h1>
+  ${ok ? `<h2>Buat pengajuan baru</h2><div class="grid">${Object.keys(MENU).map(k => `<div class="card jc" data-k="${k}" tabindex="0"><div class="ic">${MENU[k].i}</div><div><b>${MENU[k].t}</b><span class="mu">${MENU[k].d}</span></div></div>`).join('')}</div>` : '<p class="mu">Akun kepala sekolah: hanya melihat pengajuan sekolah Anda.</p>'}
+  <h2>Pengajuan terbaru</h2>${DATA ? (r.length ? r.map(item).join('') : '<p class="mu">Belum ada pengajuan.</p>') : skel()}`;
+}
+const item = o => `<div class="card"><div class="row"><span class="mono mu">${esc(o.id)}</span>${pill(o.status)}</div><b>${esc(o[MENU[o.jenis].j])}</b><div class="mu">${MENU[o.jenis].t} · ${new Date(o.tanggal).toLocaleDateString('id-ID')}</div>${o.catatan ? `<div class="mu" style="margin-top:6px;border-top:1px solid var(--bd);padding-top:6px">Catatan: ${esc(o.catatan)}</div>` : ''}</div>`;
+function listView() {
+  const f = window.fs || 'Semua', r = rows().filter(o => f === 'Semua' || o.status === f);
+  return `<h1>Pengajuan Saya</h1><p class="mu">${esc(S.me.sekolah)} · ${rows().length} pengajuan tercatat</p>
+  <div class="row" style="flex-wrap:wrap;justify-content:flex-start;margin:12px 0">${['Semua', ...Object.keys(ST)].map(s => `<button class="pill ${s === f ? 's1' : ''}" style="background:none;min-height:36px;cursor:pointer;color:${s === f ? '' : 'var(--t2)'}" data-s="${s}">${s}</button>`).join('')}</div>
+  ${DATA ? (r.length ? r.map(item).join('') : '<p class="mu">Tidak ada pengajuan pada status ini.</p>') : skel()}`;
+}
+document.addEventListener('click', e => { const j = e.target.closest('.jc'), s = e.target.closest('[data-s]'); if (j) { window.jk = j.dataset.k; view = 'form'; render(); } if (s) { window.fs = s.dataset.s; render(); } });
+function formView() {
+  const k = window.jk || 'rombel', M = MENU[k];
+  return `<h1>${M.t}</h1><p class="mu">Satu halaman, langsung tercatat.</p><div class="card"><label>Jenis pengajuan</label><select id="jk">${Object.keys(MENU).map(x => `<option value="${x}" ${x === k ? 'selected' : ''}>${MENU[x].t}</option>`).join('')}</select>
+  <label>Nama sekolah</label><input value="${esc(S.me.sekolah)} (NPSN ${esc(S.me.npsn)}) 🔒" disabled>
+  ${M.f.map(f => `<label for="f_${f.n}">${f.l}${f.opsi ? '' : ' <span class="req">*</span>'}</label>${f.opt ? `<select id="f_${f.n}">${f.opt.map(o => `<option>${o}</option>`).join('')}</select>` : f.area ? `<textarea id="f_${f.n}"></textarea>` : `<input id="f_${f.n}" placeholder="${esc(f.p)}" ${f.len ? 'inputmode="numeric" maxlength="' + f.len + '"' : ''}>`}<div class="mu" id="e_${f.n}" style="color:var(--rd)"></div>`).join('')}
+  <label>Berkas pendukung <span class="mu">(opsional: KK, SK, surat keterangan · PDF/JPG/PNG maks. 5 MB)</span></label><input id="fl" type="file" accept=".pdf,.jpg,.jpeg,.png" style="padding-top:10px">
+  <div id="dup"></div><button class="btn" id="kirim">Kirim pengajuan</button></div>`;
+}
+function bindForm() {
+  $('#jk').onchange = e => { window.jk = e.target.value; render(); };
+  const k = window.jk || 'rombel', M = MENU[k];
+  $('#kirim').onclick = async (ev, lanjut) => {
+    const isi = {}; let bad = false;
+    M.f.forEach(f => { const v = $('#f_' + f.n).value.trim(); isi[f.n] = v; const er = !v && !f.opsi ? 'Wajib diisi.' : f.len && v && !new RegExp('^\\d{' + f.len + '}$').test(v) ? `Harus ${f.len} digit angka.` : ''; $('#e_' + f.n).textContent = er; if (er) bad = true; });
+    if (bad) return toast('Periksa kolom yang bertanda merah.', 1);
+    const b = $('#kirim'); b.disabled = true; b.textContent = 'Mengirim…'; let file;
+    const fl = $('#fl').files[0];
+    if (fl) { if (fl.size > 5 * 1048576) { b.disabled = false; b.textContent = 'Kirim pengajuan'; return toast('Berkas lebih dari 5 MB.', 1); } file = { name: fl.name, mime: fl.type, b64: await new Promise(r => { const x = new FileReader(); x.onload = () => r(x.result.split(',')[1]); x.readAsDataURL(fl); }) }; }
+    const r = await api('submit', { jenis: k, isi, file, lanjut });
+    b.disabled = false; b.textContent = 'Kirim pengajuan';
+    if (r.dup) { $('#dup').innerHTML = `<div class="warn">⚠ ${esc(r.message)}</div><button class="btn g" id="tetap">Tetap kirim</button>`; $('#tetap').onclick = e => $('#kirim').onclick(e, true); return; }
+    if (!r.success) return toast(r.message, 1);
+    toast(`Tercatat: ${r.id} · Menunggu`); view = 'list'; window.fs = 'Semua'; muat(true); render();
+  };
+}
+addEventListener('DOMContentLoaded', () => { render(); if (S) muat(); });
