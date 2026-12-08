@@ -53,7 +53,7 @@ function loginView() {
 function bindLogin() {
   const go = async () => { const b = $('#go'); b.disabled = true; b.textContent = 'Memproses…'; const r = await api('login', { username: $('#u').value, password: $('#p').value }, false); b.disabled = false; b.textContent = 'Masuk';
     if (!r.success) return toast(r.message, 1); S = { token: r.token, me: r.me }; localStorage.setItem('sesi', JSON.stringify(S)); view = 'home'; render(); muat(true); };
-  $('#tm').onclick = toggleTema; $('#go').onclick = go; $('#p').onkeydown = e => e.key === 'Enter' && go();
+  $('#tm').onclick = toggleTema; $('#go').onclick = go; ['u', 'p'].forEach(i => $('#' + i).addEventListener('keydown', e => { if (e.key === 'Enter') go(); }));
 }
 const nav = () => { const ok = S.me.role === 'operator'; return `<nav>${[['home', '🏠', 'Beranda'], ...(ok ? [['form', '📝', 'Ajukan']] : []), ['list', '📋', 'Pengajuan'], ['tema', '🌓', 'Tema'], ['out', '👤', 'Keluar']].map(([k, i, l]) => `<button data-v="${k}" class="${view === k ? 'on' : ''}"><div>${i}</div>${l}</button>`).join('')}</nav>`; };
 function bindNav() { document.querySelectorAll('nav button').forEach(b => b.onclick = () => { if (b.dataset.v === 'tema') return toggleTema(); if (b.dataset.v === 'out') return logout(); view = b.dataset.v; render(); }); }
