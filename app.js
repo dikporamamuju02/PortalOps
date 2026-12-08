@@ -10,6 +10,11 @@ const MENU = {
   kode: { t: 'Kode registrasi sekolah', i: '🏫', d: 'Minta kode registrasi baru untuk instalasi Dapodik.', f: [F('npsn_sekolah', 'NPSN', '8 digit'), F('nama_operator', 'Nama operator', ''), F('alasan', 'Alasan permintaan', '', { area: 1 })], j: 'nama_operator' },
   pdbaru: { t: 'Peserta didik baru', i: '🎓', d: 'Pengajuan input siswa baru atau mutasi masuk.', f: [F('nama_siswa', 'Nama siswa', ''), F('nisn', 'NISN', '10 digit angka', { len: 10 }), F('nik', 'NIK', '16 digit angka', { len: 16 }), F('ttl', 'Tempat & tanggal lahir', ''), F('nama_ibu', 'Nama ibu', ''), F('kelas_tujuan', 'Kelas tujuan', 'Contoh: Kelas 1A')], j: 'nama_siswa' }
 };
+const FONTS = { 'Standar': 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif', 'Mudah dibaca': 'Verdana,Tahoma,sans-serif', 'Klasik': 'Georgia,"Times New Roman",serif', 'Monospasi': 'ui-monospace,Consolas,monospace' }, ZOOMS = { 'Kecil': .9, 'Normal': 1, 'Besar': 1.15, 'Sangat besar': 1.3 };
+function tampil(set) { let t = {}; try { t = JSON.parse(localStorage.getItem('tamp') || '{}'); } catch (e) {} if (set) { t = { ...t, ...set }; try { localStorage.setItem('tamp', JSON.stringify(t)); } catch (e) {} } const r = document.documentElement.style; r.setProperty('--ff', FONTS[t.f] || FONTS.Standar); r.setProperty('--zm', ZOOMS[t.z] || 1); return t; }
+tampil();
+const pwBox = (id, ph = '', ac = 'new-password') => `<div class="pw"><input id="${id}" type="password" placeholder="${esc(ph)}" autocomplete="${ac}"><button type="button" class="eye" data-e="${id}" aria-label="Tampilkan sandi">👁</button></div>`;
+document.addEventListener('click', e => { const b = e.target.closest('.eye'); if (!b) return; const i = document.getElementById(b.dataset.e), s = i.type === 'password'; i.type = s ? 'text' : 'password'; b.textContent = s ? '🙈' : '👁'; b.setAttribute('aria-label', s ? 'Sembunyikan sandi' : 'Tampilkan sandi'); i.focus(); });
 let S = JSON.parse(localStorage.getItem('sesi') || 'null'), view = 'home', DATA = null;
 
 // ---- API: dedupe baca + SWR localStorage ----
@@ -42,7 +47,7 @@ function render() {
 function loginView() {
   return `<div class="card" style="margin-top:12vh"><button class="btn g sm" id="tm" aria-label="Ganti tema" style="float:right">🌓 Tema</button><h1>SIAP Data</h1><p class="mu">Pengajuan data sekolah, tercatat dan terpantau.</p>
   <label for="u">Nama pengguna <span class="req">*</span></label><input id="u" autocomplete="username" autocapitalize="none">
-  <label for="p">Kata sandi <span class="req">*</span></label><input id="p" type="password" autocomplete="current-password">
+  <label for="p">Kata sandi <span class="req">*</span></label>${pwBox('p', '', 'current-password')}
   <button class="btn" id="go">Masuk</button><p class="mu" style="text-align:center">Akun didaftarkan oleh Admin Dapodik Dinas Pendidikan.</p></div>`;
 }
 function bindLogin() {

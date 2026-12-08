@@ -5,13 +5,13 @@ const cnt = s => rows().filter(o => o.status === s).length;
 
 function adminRender(a) {
   document.body.classList.add('adm');
-  const body = { dash: dashV, tabel: tabelV, kanban: kanbanV, akun: akunV }[av]();
+  const body = { dash: dashV, tabel: tabelV, kanban: kanbanV, akun: akunV, set: setV }[av]();
   a.innerHTML = `<aside class="side"><div style="padding:6px 10px 14px"><b>SIAP Data</b><div class="mu">Dinas Pendidikan</div></div>
-  ${[['dash', '🏠', 'Beranda'], ['tabel', '📥', 'Pengajuan'], ['kanban', '🗂', 'Kanban'], ['akun', '👥', 'Akun']].map(([k, i, l]) => `<button data-a="${k}" class="${av === k ? 'on' : ''}">${i} ${l}${k === 'tabel' ? `<span class="bd">${cnt('Menunggu')}</span>` : ''}</button>`).join('')}
-  <button id="tm2">🌓 Tema</button><button class="lg" id="adout" style="margin-top:auto">↩ Keluar</button></aside><main class="main">${body}</main><div class="dr" id="dr"></div>`;
+  ${[['dash', '🏠', 'Beranda'], ['tabel', '📥', 'Pengajuan'], ['kanban', '🗂', 'Kanban'], ['akun', '👥', 'Akun'], ['set', '⚙️', 'Pengaturan']].map(([k, i, l]) => `<button data-a="${k}" class="${av === k ? 'on' : ''}">${i} ${l}${k === 'tabel' ? `<span class="bd">${cnt('Menunggu')}</span>` : ''}</button>`).join('')}
+  <button class="lg" id="adout" style="margin-top:auto">↩ Keluar</button></aside><main class="main">${body}</main><div class="dr" id="dr"></div>`;
   a.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { av = b.dataset.a; if (av === 'akun' && !AK) loadAk(); adminRender(a); });
-  $('#tm2').onclick = toggleTema; $('#adout').onclick = () => { document.body.classList.remove('adm'); logout(); };
-  if (av === 'tabel') bindTabel(); if (av === 'kanban') bindKanban(); if (av === 'akun') bindAkun(); if (sel) openDr(sel, pre);
+  $('#adout').onclick = () => { document.body.classList.remove('adm'); logout(); };
+  if (av === 'tabel') bindTabel(); if (av === 'kanban') bindKanban(); if (av === 'akun') bindAkun(); if (av === 'set') bindSet(); if (sel) openDr(sel, pre);
 }
 const skA = () => '<div class="sk"></div>'.repeat(3);
 
@@ -82,16 +82,39 @@ async function simpan(id, status, catatan) {
 }
 
 // ---- Akun ----
+let rs = null, amsg = '';
 async function loadAk() { const r = await api('akunList'); if (r.success) { AK = r.data; adminRender($('#app')); } else toast(r.message, 1); }
 function akunV() {
   return `<div class="row"><div><h1>Kelola Akun</h1><p class="mu">${AK ? AK.length : '…'} akun operator & kepala sekolah</p></div></div>
-  <div class="card"><div class="row" style="gap:8px;flex-wrap:wrap"><input id="au" placeholder="Nama pengguna" style="flex:1;min-width:140px"><input id="an" placeholder="NPSN" style="flex:1;min-width:100px" inputmode="numeric"><input id="as" placeholder="Nama sekolah" style="flex:2;min-width:160px"><select id="ar" style="width:auto"><option value="operator">Operator</option><option value="kepsek">Kepala sekolah</option></select><button class="btn sm" id="at">+ Tambah akun</button></div><div id="am"></div></div>
+  <div class="card"><div class="row" style="gap:8px;flex-wrap:wrap"><input id="au" placeholder="Nama pengguna" style="flex:1;min-width:140px"><input id="an" placeholder="NPSN" style="flex:1;min-width:100px" inputmode="numeric"><input id="as" placeholder="Nama sekolah" style="flex:2;min-width:160px"><select id="ar" style="width:auto"><option value="operator">Operator</option><option value="kepsek">Kepala sekolah</option></select><div style="flex:2;min-width:200px">${pwBox('ap', 'Sandi (kosongkan = acak)')}</div><button class="btn sm" id="at">+ Tambah akun</button></div><div id="am">${amsg}</div></div>
+  ${rs ? `<div class="card"><b>Reset sandi: ${esc(rs)}</b><div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><div style="flex:1;min-width:200px">${pwBox('rp', 'Ketik sandi baru (kosongkan = acak)')}</div><button class="btn sm" id="rok">Simpan sandi</button><button class="btn g sm" id="rx">Batal</button></div><p class="mu">Minimal 8 karakter, berisi huruf dan angka.</p></div>` : ''}
   <div class="card tw">${AK ? `<table><thead><tr><th>Sekolah</th><th>NPSN</th><th>Peran</th><th>Status</th><th></th></tr></thead><tbody>${AK.map(a => `<tr style="cursor:default"><td>${esc(a.sekolah)}<div class="mu mono">${esc(a.username)}</div></td><td class="mono">${esc(a.npsn)}</td><td>${a.role === 'kepsek' ? 'Kepala sekolah' : 'Operator'}</td><td><button class="pill ${a.aktif ? 's2' : ''}" style="background:none;cursor:pointer;min-height:32px" data-t="${esc(a.username)}">${a.aktif ? '● Aktif' : '⊘ Nonaktif'}</button></td><td><button class="btn g sm" data-r="${esc(a.username)}">↻ Reset sandi</button></td></tr>`).join('') || '<tr><td colspan="5" class="mu">Belum ada akun.</td></tr>'}</tbody></table>` : skA()}</div>`;
 }
 function bindAkun() {
-  $('#at').onclick = async () => { const r = await api('akunTambah', { username: $('#au').value.trim(), npsn: $('#an').value.trim(), sekolah: $('#as').value.trim(), role: $('#ar').value }); if (!r.success) return toast(r.message, 1); $('#am').innerHTML = `<div class="warn">${esc(r.message)} Sandi: <b class="mono">${esc(r.sandi)}</b></div>`; loadAk(); };
+  $('#at').onclick = async () => { const r = await api('akunTambah', { username: $('#au').value.trim(), npsn: $('#an').value.trim(), sekolah: $('#as').value.trim(), role: $('#ar').value, sandi: $('#ap').value }); if (!r.success) return toast(r.message, 1); amsg = `<div class="warn">${esc(r.message)} Sandi: <b class="mono">${esc(r.sandi)}</b></div>`; loadAk(); };
   document.querySelectorAll('[data-t]').forEach(b => b.onclick = async () => { const a = AK.find(x => x.username === b.dataset.t); a.aktif = !a.aktif; adminRender($('#app')); const r = await api('akunUbah', { username: a.username, aktif: a.aktif }); if (!r.success) { a.aktif = !a.aktif; adminRender($('#app')); toast(r.message, 1); } });
-  document.querySelectorAll('[data-r]').forEach(b => b.onclick = async () => { const r = await api('akunUbah', { username: b.dataset.r, resetSandi: true }); r.success ? ($('#am').innerHTML = `<div class="warn">${esc(b.dataset.r)} — ${esc(r.message)} Sandi: <b class="mono">${esc(r.sandi)}</b></div>`) : toast(r.message, 1); });
+  document.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { rs = b.dataset.r; amsg = ''; adminRender($('#app')); const i = $('#rp'); if (i) i.focus(); });
+  if (rs) { $('#rx').onclick = () => { rs = null; adminRender($('#app')); };
+    $('#rok').onclick = async () => { const r = await api('akunUbah', { username: rs, resetSandi: true, sandiBaru: $('#rp').value }); if (!r.success) return toast(r.message, 1); amsg = `<div class="warn">${esc(rs)} — ${esc(r.message)} Sandi: <b class="mono">${esc(r.sandi)}</b></div>`; rs = null; adminRender($('#app')); }; }
+}
+
+// ---- Pengaturan ----
+function setV() {
+  const t = tampil(), tm = document.documentElement.dataset.tema;
+  return `<h1>Pengaturan</h1><p class="mu">Tampilan dan keamanan akun admin</p>
+  <div class="card"><h2 style="margin:0 0 8px">Tampilan</h2>
+  <label>Tema</label><div class="seg" id="sgt"><button data-th="dark" class="${tm !== 'light' ? 'on' : ''}">🌙 Gelap</button><button data-th="light" class="${tm === 'light' ? 'on' : ''}">☀️ Terang</button></div>
+  <label>Jenis font</label><div class="seg" id="sgf">${Object.keys(FONTS).map(f => `<button data-f="${f}" style="font-family:${FONTS[f]}" class="${(t.f || 'Standar') === f ? 'on' : ''}">${f}</button>`).join('')}</div>
+  <label>Ukuran tulisan</label><div class="seg" id="sgz">${Object.keys(ZOOMS).map(z => `<button data-z="${z}" class="${(t.z || 'Normal') === z ? 'on' : ''}">${z}</button>`).join('')}</div>
+  <p class="mu" style="margin-top:12px">Contoh: Pengajuan perbaikan data siswa SDN 01 Sukamaju, NISN 0094827163.</p></div>
+  <div class="card"><h2 style="margin:0 0 8px">Ganti sandi admin</h2><label>Sandi saat ini</label>${pwBox('pl', '', 'current-password')}<label>Sandi baru</label>${pwBox('pb', 'Minimal 8 karakter, huruf dan angka')}<label>Ulangi sandi baru</label>${pwBox('pu')}<button class="btn" id="psv">Simpan sandi baru</button></div>`;
+}
+function bindSet() {
+  const rr = () => adminRender($('#app'));
+  $('#sgt').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (document.documentElement.dataset.tema !== b.dataset.th) toggleTema(); rr(); };
+  $('#sgf').onclick = e => { const b = e.target.closest('button'); if (b) { tampil({ f: b.dataset.f }); rr(); } };
+  $('#sgz').onclick = e => { const b = e.target.closest('button'); if (b) { tampil({ z: b.dataset.z }); rr(); } };
+  $('#psv').onclick = async () => { if ($('#pb').value !== $('#pu').value) return toast('Ulangi sandi tidak sama.', 1); const r = await api('sandiSaya', { lama: $('#pl').value, baru: $('#pb').value }); if (!r.success) return toast(r.message, 1); toast('Sandi berhasil diganti.'); ['pl', 'pb', 'pu'].forEach(i => $('#' + i).value = ''); };
 }
 // Muat data admin & prefetch daftar akun saat senggang (tanpa menunda tampilan)
 if (S && S.me.role === 'admin') (window.requestIdleCallback || setTimeout)(() => { if (!AK) loadAk(); });
