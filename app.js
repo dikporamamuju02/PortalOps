@@ -40,12 +40,13 @@ const logout = () => { localStorage.removeItem('sesi'); S = null; DATA = null; r
 // ---- Tampilan ----
 function render() {
   const a = $('#app');
-  if (!S) return a.innerHTML = loginView(), bindLogin();
+  document.body.classList.toggle('pub', !S); if (!S || S.me.role !== 'admin') document.body.classList.remove('adm');
+  if (!S) return a.innerHTML = pubView(), bindPub();
   if (S.me.role === 'admin') return adminRender(a);
   a.innerHTML = ({ home: homeView, form: formView, list: listView })[view]() + nav(); bindNav(); if (view === 'form') bindForm();
 }
 function loginView() {
-  return `<div class="card" style="margin-top:12vh"><button class="btn g sm" id="tm" aria-label="Ganti tema" style="float:right">🌓 Tema</button><h1>SIAP Data</h1><p class="mu">Pengajuan data sekolah, tercatat dan terpantau.</p>
+  return `<div class="card lc"><h1>Masuk</h1><p class="mu">Pengajuan data sekolah, tercatat dan terpantau.</p>
   <label for="u">Nama pengguna <span class="req">*</span></label><input id="u" autocomplete="username" autocapitalize="none">
   <label for="p">Kata sandi <span class="req">*</span></label>${pwBox('p', '', 'current-password')}
   <button class="btn" id="go">Masuk</button><p class="mu" style="text-align:center">Akun didaftarkan oleh Admin Dapodik Dinas Pendidikan.</p></div>`;
@@ -97,4 +98,23 @@ function bindForm() {
     toast(`Tercatat: ${r.id} · Menunggu`); view = 'list'; window.fs = 'Semua'; muat(true); render();
   };
 }
+addEventListener('hashchange', () => { if (!S) { render(); window.scrollTo(0, 0); } });
 addEventListener('DOMContentLoaded', () => { render(); if (S) muat(); });
+
+// ---- Halaman depan (publik): Beranda, Tentang, Login ----
+const pg = () => { const h = location.hash.slice(1); return h === 'tentang' || h === 'login' ? h : 'beranda'; };
+function pubView() {
+  const p = pg(), L = (k, t) => `<a href="#${k}" class="nl ${p === k ? 'on' : ''}">${t}</a>`;
+  const bar = `<header class="pnav"><a href="#beranda" class="brand"><span class="ic" style="width:36px;height:36px;font-size:18px">🗂</span><span><b>SIAP Data</b><small class="mu">Dinas Pendidikan</small></span></a><div class="pl">${L('beranda', 'Beranda')}${L('tentang', 'Tentang')}<a href="#login" class="btn sm lk">Login</a><button class="btn g sm" id="tm" aria-label="Ganti tema">🌓</button></div></header>`;
+  const foot = `<footer class="mu" style="text-align:center;margin-top:32px;padding:16px 0">© ${new Date().getFullYear()} SIAP Data · Dinas Pendidikan</footer>`;
+  if (p === 'login') return bar + loginView() + foot;
+  if (p === 'tentang') return bar + `<section class="hero"><h1>Tentang SIAP Data</h1><p class="mu big">SIAP Data adalah tempat resmi bagi sekolah untuk mengirim pengajuan data kepada Admin Dapodik di Dinas Pendidikan. Pengajuan yang dulu masuk lewat chat dan mudah hilang kini tercatat rapi, punya status yang jelas, dan bisa dilacak kapan saja.</p></section>
+  <h2>Siapa yang memakai</h2><div class="gd">${[['🧑‍💼', 'Operator sekolah', 'Mengisi pengajuan, termasuk pengajuan untuk guru, dan memantau statusnya di akun sekolah.'], ['🏫', 'Kepala sekolah', 'Melihat pengajuan di sekolahnya sendiri beserta statusnya.'], ['🛠', 'Admin Dapodik', 'Memeriksa pengajuan dari semua sekolah, mengubah status, dan menulis catatan.']].map(([i, t, d]) => `<div class="card fc"><div class="ic">${i}</div><div><b>${t}</b><div class="mu">${d}</div></div></div>`).join('')}</div>
+  <h2>Keamanan data</h2><div class="card"><p style="margin:0">Aplikasi hanya dapat dibuka dengan akun yang didaftarkan oleh Admin Dapodik. Setiap pengguna hanya melihat data sesuai perannya, dan data pribadi seperti NIK dan NISN tidak terbuka untuk umum.</p></div>
+  <h2>Belum punya akun?</h2><div class="card"><p style="margin:0 0 12px">Akun sekolah didaftarkan oleh Admin Dapodik Dinas Pendidikan. Silakan hubungi admin melalui jalur resmi dinas untuk meminta akun.</p><a href="#login" class="btn lk">Sudah punya akun? Login</a></div>` + foot;
+  return bar + `<section class="hero"><span class="pill s1">Dinas Pendidikan</span><h1>Pengajuan data sekolah, tercatat dan terpantau</h1><p class="mu big">Ajukan perbaikan data siswa dan guru, reset akun Dapodik, kode registrasi sekolah, dan peserta didik baru dalam satu tempat. Tidak lagi hilang di chat.</p><div class="row" style="justify-content:flex-start;gap:12px;flex-wrap:wrap"><a href="#login" class="btn lk">Masuk ke aplikasi</a><a href="#tentang" class="btn g lk">Tentang aplikasi</a></div></section>
+  <h2>Yang bisa diajukan</h2><div class="gd">${Object.keys(MENU).map(k => `<div class="card fc"><div class="ic">${MENU[k].i}</div><div><b>${MENU[k].t}</b><div class="mu">${MENU[k].d}</div></div></div>`).join('')}</div>
+  <h2>Cara kerjanya</h2><div class="gd">${[['1', 'Isi pengajuan', 'Operator sekolah masuk, memilih jenis pengajuan, mengisi form, dan melampirkan berkas bila perlu.'], ['2', 'Diperiksa admin', 'Admin Dapodik memeriksa pengajuan, lalu mengubah status dan menulis catatan.'], ['3', 'Pantau statusnya', 'Sekolah melihat hasilnya di akun masing-masing, tanpa perlu bertanya lewat chat.']].map(([n, t, d]) => `<div class="card"><span class="pill s1">${n}</span><div><b>${t}</b></div><div class="mu">${d}</div></div>`).join('')}</div>
+  <div class="card"><div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap"><b>Status pengajuan:</b>${Object.keys(ST).map(pill).join('')}</div></div>` + foot;
+}
+function bindPub() { $('#tm').onclick = toggleTema; if (pg() === 'login') bindLogin(); }
