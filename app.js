@@ -3,26 +3,40 @@ const $ = s => document.querySelector(s), esc = s => String(s ?? '').replace(/[&
 const ST = { 'Menunggu': ['s0', '⏱'], 'Dalam proses': ['s1', '⟳'], 'Disetujui': ['s2', '✓'], 'Ditolak': ['s3', '✕'] };
 const pill = s => `<span class="pill ${ST[s][0]}">${ST[s][1]} ${s}</span>`;
 const F = (n, l, p, o = {}) => ({ n, l, p, ...o }), KELAS = F('x', '', '');
-const MENU = {
+const BASE = {
   rombel: { t: 'Perbaikan salah rombel', i: '👥', d: 'Pindahkan siswa yang tercatat di kelas yang keliru.', f: [F('nama_siswa', 'Nama siswa', 'Contoh: Ahmad Fauzi Pratama'), F('nisn', 'NISN', '10 digit angka', { len: 10 }), F('nik', 'NIK', '16 digit angka', { len: 16 }), F('ttl', 'Tempat & tanggal lahir', 'Contoh: Bandung, 14 Mei 2015'), F('nama_ibu', 'Nama ibu', ''), F('kelas_seharusnya', 'Kelas seharusnya', 'Contoh: Kelas 4B')], j: 'nama_siswa' },
   guru: { t: 'Perbaikan data guru', i: '🧑‍🏫', d: 'Mutasi, pengajuan NUPTK, atau perbaikan identitas.', f: [F('jenis_pengajuan', 'Jenis pengajuan', '', { opt: ['Mutasi', 'Pengajuan NUPTK', 'Perbaikan identitas'] }), F('nama_guru', 'Nama guru', ''), F('nuptk', 'NUPTK', ''), F('nip', 'NIP', 'Boleh dikosongkan', { opsi: 1 }), F('nik', 'NIK', '16 digit angka', { len: 16 })], j: 'nama_guru' },
   reset: { t: 'Reset akun Dapodik guru', i: '🔑', d: 'Minta reset akun Dapodik milik guru.', f: [F('nama_guru', 'Nama guru', ''), F('nuptk_nik', 'NUPTK atau NIK', ''), F('alasan', 'Alasan reset', '', { area: 1 })], j: 'nama_guru' },
   kode: { t: 'Kode registrasi sekolah', i: '🏫', d: 'Minta kode registrasi baru untuk instalasi Dapodik.', f: [F('npsn_sekolah', 'NPSN', '8 digit'), F('nama_operator', 'Nama operator', ''), F('alasan', 'Alasan permintaan', '', { area: 1 })], j: 'nama_operator' },
   pdbaru: { t: 'Peserta didik baru', i: '🎓', d: 'Pengajuan input siswa baru atau mutasi masuk.', f: [F('nama_siswa', 'Nama siswa', ''), F('nisn', 'NISN', '10 digit angka', { len: 10 }), F('nik', 'NIK', '16 digit angka', { len: 16 }), F('ttl', 'Tempat & tanggal lahir', ''), F('nama_ibu', 'Nama ibu', ''), F('kelas_tujuan', 'Kelas tujuan', 'Contoh: Kelas 1A')], j: 'nama_siswa' }
 };
+const CF0 = { fs: 40, lp: 100, lb: 'membulat', lk: 0, font: 'Plus Jakarta Sans', ic: { dash: '🏠', tabel: '📥', kanban: '🗂', akun: '👥', set: '⚙️' }, off: [], jenis: [] };
+const cfMerge = c => ({ ...CF0, ...(c || {}), ic: { ...CF0.ic, ...((c || {}).ic || {}) } });
+let CF = (() => { try { return cfMerge(JSON.parse(localStorage.getItem('cf'))); } catch (e) { return cfMerge(); } })();
+let MENU;
+function buildMenu() { // menu bawaan + menu buatan admin; jenis tak dikenal tidak membuat error
+  const m = { ...BASE }; (CF.jenis || []).forEach(j => m[j.id] = { t: j.t, i: j.i || '📄', d: j.d || '', j: j.f[0].n, f: j.f.map(x => F(x.n, x.l, '', { len: x.y === 'angka' ? x.len : undefined, num: x.y === 'angka', opt: x.y === 'pilihan' ? x.o : undefined, area: x.y === 'area', opsi: !x.w })) });
+  MENU = new Proxy(m, { get: (t, k) => (k in t || typeof k === 'symbol') ? t[k] : { t: String(k), i: '📄', d: '', f: [], j: 'id' } });
+}
+buildMenu();
+const aktif = () => Object.keys(MENU).filter(k => !(CF.off || []).includes(k));
+const FONT_LIST = ['Plus Jakarta Sans', 'Inter', 'Poppins', 'Nunito', 'Roboto', 'Montserrat', 'Lato', 'Open Sans', 'Source Sans 3', 'Merriweather'];
+function applyFont() { const f = FONT_LIST.includes(CF.font) ? CF.font : 'Plus Jakarta Sans'; if (f !== 'Plus Jakarta Sans') { let l = document.getElementById('gf'); if (!l) { l = document.createElement('link'); l.id = 'gf'; l.rel = 'stylesheet'; document.head.appendChild(l); } l.href = 'https://fonts.googleapis.com/css2?family=' + f.replace(/ /g, '+') + ':wght@400;500;600;700&display=swap'; } document.documentElement.style.setProperty('--ff', `"${f}",system-ui,-apple-system,"Segoe UI",sans-serif`); }
+function setCfg(r) { BR = { v: r.v, nama: r.nama, sub: r.sub, logo: r.logo }; CF = cfMerge(r.cfg); try { localStorage.setItem('br', JSON.stringify(BR)); localStorage.setItem('cf', JSON.stringify(CF)); } catch (e) {} buildMenu(); applyFont(); paintBrand(); }
 let BR = (() => { try { return JSON.parse(localStorage.getItem('br')); } catch (e) { return null; } })() || { v: '', nama: 'SIAP Data', sub: 'Dinas Pendidikan', logo: '' };
 const imgSrc = () => BR.logo ? `<img src="${esc(BR.logo)}" alt="">` : '🗂';
-const brandMark = sz => `<span class="bm ${BR.logo ? 'has' : ''}" style="width:${sz}px;height:${sz}px;font-size:${sz / 2}px">${imgSrc()}</span>`;
+const brandMark = sz => { const px = Math.round(CF.fs * sz / 40); return `<span class="bm ${BR.logo ? 'has' : ''} ${CF.lk ? 'bd' : ''}" data-s="${sz}" style="width:${px}px;height:${px}px;font-size:${px / 2}px">${imgSrc()}</span>`; };
 const brandName = () => `<span><b class="bn">${esc(BR.nama)}</b><small class="bs mu">${esc(BR.sub)}</small></span>`;
 function paintBrand() {
-  document.querySelectorAll('.bm').forEach(e => { e.classList.toggle('has', !!BR.logo); e.innerHTML = imgSrc(); });
+  const st = document.documentElement.style; st.setProperty('--lbr', { lingkaran: '50%', persegi: '0', membulat: '12px' }[CF.lb] || '12px'); st.setProperty('--lp', CF.lp + '%');
+  document.querySelectorAll('.bm').forEach(e => { const px = Math.round(CF.fs * (+e.dataset.s || 40) / 40); e.style.width = e.style.height = px + 'px'; e.style.fontSize = px / 2 + 'px'; e.classList.toggle('has', !!BR.logo); e.classList.toggle('bd', !!CF.lk); e.innerHTML = imgSrc(); });
   document.querySelectorAll('.bn').forEach(e => e.textContent = BR.nama); document.querySelectorAll('.bs').forEach(e => e.textContent = BR.sub);
   document.title = BR.nama; let l = document.querySelector('link[rel=icon]'); if (!l) { l = document.createElement('link'); l.rel = 'icon'; document.head.appendChild(l); } if (BR.logo) l.href = BR.logo;
 }
-async function loadBrand() { try { const r = await (await fetch(APP_CONFIG.GAS_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'publik', data: { v: BR.v } }) })).json(); if (r.success && !r.same) { BR = { v: r.v, nama: r.nama, sub: r.sub, logo: r.logo }; localStorage.setItem('br', JSON.stringify(BR)); paintBrand(); } } catch (e) {} }
+async function loadBrand() { try { const r = await (await fetch(APP_CONFIG.GAS_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'publik', data: { v: BR.v } }) })).json(); if (r.success && !r.same) { setCfg(r); if (!S ? pg() !== 'login' : view !== 'form') render(); } } catch (e) {} }
 const FONTS = { 'Standar': '"Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif', 'Mudah dibaca': 'Verdana,Tahoma,sans-serif', 'Klasik': 'Georgia,"Times New Roman",serif', 'Monospasi': 'ui-monospace,Consolas,monospace' }, ZOOMS = { 'Kecil': .9, 'Normal': 1, 'Besar': 1.15, 'Sangat besar': 1.3 };
-function tampil(set) { let t = {}; try { t = JSON.parse(localStorage.getItem('tamp') || '{}'); } catch (e) {} if (set) { t = { ...t, ...set }; try { localStorage.setItem('tamp', JSON.stringify(t)); } catch (e) {} } const r = document.documentElement.style; r.setProperty('--ff', FONTS[t.f] || FONTS.Standar); r.setProperty('--zm', ZOOMS[t.z] || 1); return t; }
-tampil(); paintBrand();
+function tampil(set) { let t = {}; try { t = JSON.parse(localStorage.getItem('tamp') || '{}'); } catch (e) {} if (set) { t = { ...t, ...set }; try { localStorage.setItem('tamp', JSON.stringify(t)); } catch (e) {} } const r = document.documentElement.style; r.setProperty('--zm', ZOOMS[t.z] || 1); return t; }
+tampil(); applyFont(); paintBrand();
 const pwBox = (id, ph = '', ac = 'new-password') => `<div class="pw"><input id="${id}" type="password" placeholder="${esc(ph)}" autocomplete="${ac}"><button type="button" class="eye" data-e="${id}" aria-label="Tampilkan sandi">👁</button></div>`;
 document.addEventListener('click', e => { const b = e.target.closest('.eye'); if (!b) return; const i = document.getElementById(b.dataset.e), s = i.type === 'password'; i.type = s ? 'text' : 'password'; b.textContent = s ? '🙈' : '👁'; b.setAttribute('aria-label', s ? 'Sembunyikan sandi' : 'Tampilkan sandi'); i.focus(); });
 let S = JSON.parse(localStorage.getItem('sesi') || 'null'), view = 'home', DATA = null;
@@ -66,13 +80,13 @@ function bindLogin() {
     if (!r.success) return toast(r.message, 1); S = { token: r.token, me: r.me }; localStorage.setItem('sesi', JSON.stringify(S)); view = 'home'; render(); muat(true); };
   $('#tm').onclick = toggleTema; $('#go').onclick = go; ['u', 'p'].forEach(i => $('#' + i).addEventListener('keydown', e => { if (e.key === 'Enter') go(); }));
 }
-const nav = () => { const ok = S.me.role === 'operator'; return `<nav>${[['home', '🏠', 'Beranda'], ...(ok ? [['form', '📝', 'Ajukan']] : []), ['list', '📋', 'Pengajuan'], ['tema', '🌓', 'Tema'], ['out', '👤', 'Keluar']].map(([k, i, l]) => `<button data-v="${k}" class="${view === k ? 'on' : ''}"><div>${i}</div>${l}</button>`).join('')}</nav>`; };
+const nav = () => { const ok = S.me.role === 'operator'; return `<nav>${[['home', '🏠', 'Beranda'], ...(ok ? [['form', '📝', 'Ajukan']] : []), ['list', '📋', 'Pengajuan'], ['tema', '🌓', 'Tema'], ['out', '👤', 'Keluar']].map(([k, i, l]) => `<button data-v="${k}" class="${view === k ? 'on' : ''}"><div>${esc(k === 'home' ? CF.ic.dash : k === 'list' ? CF.ic.tabel : i)}</div>${l}</button>`).join('')}</nav>`; };
 function bindNav() { document.querySelectorAll('nav button').forEach(b => b.onclick = () => { if (b.dataset.v === 'tema') return toggleTema(); if (b.dataset.v === 'out') return logout(); view = b.dataset.v; render(); }); }
 const rows = () => DATA?.rows || [], skel = () => '<div class="sk"></div>'.repeat(4);
 function homeView() {
   const ok = S.me.role === 'operator', r = rows().slice(0, 5);
   return `<p class="mu">${new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p><h1>Selamat datang,<br>${esc(S.me.sekolah)}</h1>
-  ${ok ? `<h2>Buat pengajuan baru</h2><div class="grid">${Object.keys(MENU).map(k => `<div class="card jc" data-k="${k}" tabindex="0"><div class="ic">${MENU[k].i}</div><div><b>${MENU[k].t}</b><span class="mu">${MENU[k].d}</span></div></div>`).join('')}</div>` : '<p class="mu">Akun kepala sekolah: hanya melihat pengajuan sekolah Anda.</p>'}
+  ${ok ? `<h2>Buat pengajuan baru</h2><div class="grid">${aktif().map(k => `<div class="card jc" data-k="${k}" tabindex="0"><div class="ic">${MENU[k].i}</div><div><b>${MENU[k].t}</b><span class="mu">${MENU[k].d}</span></div></div>`).join('')}</div>` : '<p class="mu">Akun kepala sekolah: hanya melihat pengajuan sekolah Anda.</p>'}
   <h2>Pengajuan terbaru</h2>${DATA ? (r.length ? r.map(item).join('') : '<p class="mu">Belum ada pengajuan.</p>') : skel()}`;
 }
 const item = o => `<div class="card"><div class="row"><span class="mono mu">${esc(o.id)}</span>${pill(o.status)}</div><b>${esc(o[MENU[o.jenis].j])}</b><div class="mu">${MENU[o.jenis].t} · ${new Date(o.tanggal).toLocaleDateString('id-ID')}</div>${o.catatan ? `<div class="mu" style="margin-top:6px;border-top:1px solid var(--bd);padding-top:6px">Catatan: ${esc(o.catatan)}</div>` : ''}</div>`;
@@ -84,19 +98,19 @@ function listView() {
 }
 document.addEventListener('click', e => { const j = e.target.closest('.jc'), s = e.target.closest('[data-s]'); if (j) { window.jk = j.dataset.k; view = 'form'; render(); } if (s) { window.fs = s.dataset.s; render(); } });
 function formView() {
-  const k = window.jk || 'rombel', M = MENU[k];
-  return `<h1>${M.t}</h1><p class="mu">Satu halaman, langsung tercatat.</p><div class="card"><label>Jenis pengajuan</label><select id="jk">${Object.keys(MENU).map(x => `<option value="${x}" ${x === k ? 'selected' : ''}>${MENU[x].t}</option>`).join('')}</select>
+  const k = aktif().includes(window.jk) ? window.jk : aktif()[0], M = MENU[k];
+  return `<h1>${M.t}</h1><p class="mu">Satu halaman, langsung tercatat.</p><div class="card"><label>Jenis pengajuan</label><select id="jk">${aktif().map(x => `<option value="${x}" ${x === k ? 'selected' : ''}>${MENU[x].t}</option>`).join('')}</select>
   <label>Nama sekolah</label><input value="${esc(S.me.sekolah)} (NPSN ${esc(S.me.npsn)}) 🔒" disabled>
-  ${M.f.map(f => `<label for="f_${f.n}">${f.l}${f.opsi ? '' : ' <span class="req">*</span>'}</label>${f.opt ? `<select id="f_${f.n}">${f.opt.map(o => `<option>${o}</option>`).join('')}</select>` : f.area ? `<textarea id="f_${f.n}"></textarea>` : `<input id="f_${f.n}" placeholder="${esc(f.p)}" ${f.len ? 'inputmode="numeric" maxlength="' + f.len + '"' : ''}>`}<div class="mu" id="e_${f.n}" style="color:var(--rd)"></div>`).join('')}
+  ${M.f.map(f => `<label for="f_${f.n}">${f.l}${f.opsi ? '' : ' <span class="req">*</span>'}</label>${f.opt ? `<select id="f_${f.n}">${f.opt.map(o => `<option>${esc(o)}</option>`).join('')}</select>` : f.area ? `<textarea id="f_${f.n}"></textarea>` : `<input id="f_${f.n}" placeholder="${esc(f.p)}" ${f.len ? 'inputmode="numeric" maxlength="' + f.len + '"' : f.num ? 'inputmode="numeric"' : ''}>`}<div class="mu" id="e_${f.n}" style="color:var(--rd)"></div>`).join('')}
   <label>Berkas pendukung <span class="mu">(opsional: KK, SK, surat keterangan · PDF/JPG/PNG maks. 5 MB)</span></label><input id="fl" type="file" accept=".pdf,.jpg,.jpeg,.png" style="padding-top:10px">
   <div id="dup"></div><button class="btn" id="kirim">Kirim pengajuan</button></div>`;
 }
 function bindForm() {
   $('#jk').onchange = e => { window.jk = e.target.value; render(); };
-  const k = window.jk || 'rombel', M = MENU[k];
+  const k = aktif().includes(window.jk) ? window.jk : aktif()[0], M = MENU[k];
   $('#kirim').onclick = async (ev, lanjut) => {
     const isi = {}; let bad = false;
-    M.f.forEach(f => { const v = $('#f_' + f.n).value.trim(); isi[f.n] = v; const er = !v && !f.opsi ? 'Wajib diisi.' : f.len && v && !new RegExp('^\\d{' + f.len + '}$').test(v) ? `Harus ${f.len} digit angka.` : ''; $('#e_' + f.n).textContent = er; if (er) bad = true; });
+    M.f.forEach(f => { const v = $('#f_' + f.n).value.trim(); isi[f.n] = v; const er = !v && !f.opsi ? 'Wajib diisi.' : (f.len || f.num) && v && !new RegExp(f.len ? '^\\d{' + f.len + '}$' : '^\\d+$').test(v) ? (f.len ? `Harus ${f.len} digit angka.` : 'Hanya boleh angka.') : ''; $('#e_' + f.n).textContent = er; if (er) bad = true; });
     if (bad) return toast('Periksa kolom yang bertanda merah.', 1);
     const b = $('#kirim'); b.disabled = true; b.textContent = 'Mengirim…'; let file;
     const fl = $('#fl').files[0];
@@ -123,7 +137,7 @@ function pubView() {
   <h2>Keamanan data</h2><div class="card"><p style="margin:0">Aplikasi hanya dapat dibuka dengan akun yang didaftarkan oleh Admin Dapodik. Setiap pengguna hanya melihat data sesuai perannya, dan data pribadi seperti NIK dan NISN tidak terbuka untuk umum.</p></div>
   <h2>Belum punya akun?</h2><div class="card"><p style="margin:0 0 12px">Akun sekolah didaftarkan oleh Admin Dapodik Dinas Pendidikan. Silakan hubungi admin melalui jalur resmi dinas untuk meminta akun.</p><a href="#login" class="btn lk">Sudah punya akun? Login</a></div>` + foot;
   return bar + `<section class="hero"><span class="pill s1">Dinas Pendidikan</span><h1>Pengajuan data sekolah, tercatat dan terpantau</h1><p class="mu big">Ajukan perbaikan data siswa dan guru, reset akun Dapodik, kode registrasi sekolah, dan peserta didik baru dalam satu tempat. Tidak lagi hilang di chat.</p><div class="row" style="justify-content:flex-start;gap:12px;flex-wrap:wrap"><a href="#login" class="btn lk">Masuk ke aplikasi</a><a href="#tentang" class="btn g lk">Tentang aplikasi</a></div></section>
-  <h2>Yang bisa diajukan</h2><div class="gd">${Object.keys(MENU).map(k => `<div class="card fc"><div class="ic">${MENU[k].i}</div><div><b>${MENU[k].t}</b><div class="mu">${MENU[k].d}</div></div></div>`).join('')}</div>
+  <h2>Yang bisa diajukan</h2><div class="gd">${aktif().map(k => `<div class="card fc"><div class="ic">${MENU[k].i}</div><div><b>${MENU[k].t}</b><div class="mu">${MENU[k].d}</div></div></div>`).join('')}</div>
   <h2>Cara kerjanya</h2><div class="gd">${[['1', 'Isi pengajuan', 'Operator sekolah masuk, memilih jenis pengajuan, mengisi form, dan melampirkan berkas bila perlu.'], ['2', 'Diperiksa admin', 'Admin Dapodik memeriksa pengajuan, lalu mengubah status dan menulis catatan.'], ['3', 'Pantau statusnya', 'Sekolah melihat hasilnya di akun masing-masing, tanpa perlu bertanya lewat chat.']].map(([n, t, d]) => `<div class="card"><span class="pill s1">${n}</span><div><b>${t}</b></div><div class="mu">${d}</div></div>`).join('')}</div>
   <div class="card"><div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap"><b>Status pengajuan:</b>${Object.keys(ST).map(pill).join('')}</div></div>` + foot;
 }

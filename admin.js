@@ -1,4 +1,5 @@
 /* SIAP Data — layar Admin (dashboard, tabel, kanban, detail, akun). Memakai helper dari app.js */
+let kol = [], mdef = {}; // pembuat menu pengajuan
 let logoBaru; // undefined = logo tidak diubah, '' = hapus logo
 let av = 'dash', q = '', fst = 'Semua', fjn = 'Semua', AK = null, sel = null, pre = null;
 const STS = Object.keys(ST), when = t => { const m = (Date.now() - new Date(t)) / 6e4; return m < 60 ? Math.max(1, m | 0) + ' mnt lalu' : m < 1440 ? (m / 60 | 0) + ' jam lalu' : (m / 1440 | 0) + ' hari lalu'; };
@@ -8,7 +9,7 @@ function adminRender(a) {
   document.body.classList.add('adm');
   const body = { dash: dashV, tabel: tabelV, kanban: kanbanV, akun: akunV, set: setV }[av]();
   a.innerHTML = `<aside class="side"><div class="brand" style="padding:6px 8px 14px">${brandMark(40)}${brandName()}</div>
-  ${[['dash', '🏠', 'Beranda'], ['tabel', '📥', 'Pengajuan'], ['kanban', '🗂', 'Kanban'], ['akun', '👥', 'Akun'], ['set', '⚙️', 'Pengaturan']].map(([k, i, l]) => `<button data-a="${k}" class="${av === k ? 'on' : ''}">${i} ${l}${k === 'tabel' ? `<span class="bd">${cnt('Menunggu')}</span>` : ''}</button>`).join('')}
+  ${[['dash', '🏠', 'Beranda'], ['tabel', '📥', 'Pengajuan'], ['kanban', '🗂', 'Kanban'], ['akun', '👥', 'Akun'], ['set', '⚙️', 'Pengaturan']].map(([k, i, l]) => `<button data-a="${k}" class="${av === k ? 'on' : ''}">${esc(CF.ic[k] || i)} ${l}${k === 'tabel' ? `<span class="bd">${cnt('Menunggu')}</span>` : ''}</button>`).join('')}
   <button class="lg" id="adout" style="margin-top:auto">↩ Keluar</button></aside><main class="main">${body}</main><div class="dr" id="dr"></div>`;
   a.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { av = b.dataset.a; if (av === 'akun' && !AK) loadAk(); adminRender(a); });
   $('#adout').onclick = () => { document.body.classList.remove('adm'); logout(); };
@@ -109,14 +110,30 @@ function setV() {
   return `<h1>Pengaturan</h1><p class="mu">Tampilan dan keamanan akun admin</p>
   <div class="card"><h2 style="margin:0 0 8px">Tampilan</h2>
   <label>Tema</label><div class="seg" id="sgt"><button data-th="dark" class="${tm !== 'light' ? 'on' : ''}">🌙 Gelap</button><button data-th="light" class="${tm === 'light' ? 'on' : ''}">☀️ Terang</button></div>
-  <label>Jenis font</label><div class="seg" id="sgf">${Object.keys(FONTS).map(f => `<button data-f="${f}" style="font-family:${FONTS[f]}" class="${(t.f || 'Standar') === f ? 'on' : ''}">${f}</button>`).join('')}</div>
   <label>Ukuran tulisan</label><div class="seg" id="sgz">${Object.keys(ZOOMS).map(z => `<button data-z="${z}" class="${(t.z || 'Normal') === z ? 'on' : ''}">${z}</button>`).join('')}</div>
   <p class="mu" style="margin-top:12px">Contoh: Pengajuan perbaikan data siswa SDN 01 Sukamaju, NISN 0094827163.</p></div>
-  <div class="card"><h2 style="margin:0 0 4px">Identitas & logo</h2><p class="mu" style="margin-top:0">Logo dan nama tampil di semua halaman: halaman depan, login, operator, dan admin.</p>
-  <div class="row" style="justify-content:flex-start;gap:16px;flex-wrap:wrap"><span class="pv ${(logoBaru === undefined ? BR.logo : logoBaru) ? 'has' : ''}" id="lgp" style="width:72px;height:72px;font-size:34px">${(logoBaru === undefined ? BR.logo : logoBaru) ? `<img src="${esc(logoBaru === undefined ? BR.logo : logoBaru)}" alt="">` : '🗂'}</span>
-  <div style="flex:1;min-width:220px"><input id="lgf" type="file" accept="image/png,image/jpeg,image/webp" style="padding-top:10px"><button class="btn g sm" id="lgx" style="margin-top:8px">Hapus logo</button><p class="mu" style="margin:8px 0 0">PNG, JPG, atau WebP. Otomatis diperkecil. Paling bagus berbentuk persegi dengan latar transparan.</p></div></div>
-  <label>Nama aplikasi</label><input id="bnm" maxlength="40" value="${esc(BR.nama)}"><label>Subjudul</label><input id="bsb" maxlength="60" value="${esc(BR.sub)}"><button class="btn" id="bsv">Simpan identitas</button></div>
+  <div class="card"><h2 style="margin:0 0 4px">Identitas, logo & tampilan</h2><p class="mu" style="margin-top:0">Berlaku di semua halaman dan untuk semua pengguna.</p>
+  <div class="row" style="justify-content:flex-start;gap:16px;flex-wrap:wrap"><span class="pv ${(logoBaru === undefined ? BR.logo : logoBaru) ? 'has' : ''} ${CF.lk ? 'bd' : ''}" id="lgp" style="width:72px;height:72px;font-size:34px">${(logoBaru === undefined ? BR.logo : logoBaru) ? `<img src="${esc(logoBaru === undefined ? BR.logo : logoBaru)}" alt="">` : '🗂'}</span>
+  <div style="flex:1;min-width:220px"><input id="lgf" type="file" accept="image/png,image/jpeg,image/webp" style="padding-top:10px"><button class="btn g sm" id="lgx" style="margin-top:8px">Hapus logo</button><p class="mu" style="margin:8px 0 0">PNG, JPG, atau WebP. Otomatis diperkecil.</p></div></div>
+  <label>Nama aplikasi</label><input id="bnm" maxlength="40" value="${esc(BR.nama)}"><label>Subjudul</label><input id="bsb" maxlength="60" value="${esc(BR.sub)}">
+  <label>Ukuran bingkai logo: <b id="fsv">${CF.fs}</b> px</label><input type="range" id="fs" min="28" max="96" value="${CF.fs}">
+  <label>Ukuran logo di dalam bingkai: <b id="lpv">${CF.lp}</b>%</label><input type="range" id="lp" min="40" max="100" value="${CF.lp}">
+  <label>Bentuk bingkai</label><select id="lb">${[['membulat', 'Sudut membulat'], ['lingkaran', 'Lingkaran'], ['persegi', 'Persegi']].map(([v, t]) => `<option value="${v}" ${CF.lb === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
+  <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="lk" ${CF.lk ? 'checked' : ''}> Beri garis tepi pada bingkai</label>
+  <label>Ikon menu admin <span class="mu">(ketik atau pilih emoji)</span></label><div class="g2">${[['dash', 'Beranda'], ['tabel', 'Pengajuan'], ['kanban', 'Kanban'], ['akun', 'Akun'], ['set', 'Pengaturan']].map(([k, l]) => `<div><span class="mu">${l}</span><input data-ic="${k}" value="${esc(CF.ic[k])}" maxlength="8" list="emo"></div>`).join('')}</div>
+  <datalist id="emo">${['🏠', '📥', '🗂', '👥', '⚙️', '📋', '📊', '🔔', '🏫', '📁', '📝', '🔑', '🧾', '📌', '⭐', '🎓', '📣', '🛠'].map(e => `<option value="${e}">`).join('')}</datalist>
+  <label>Jenis font</label><select id="fnt">${FONT_LIST.map(f => `<option ${CF.font === f ? 'selected' : ''}>${f}</option>`).join('')}</select>
+  <button class="btn" id="bsv">Simpan identitas & tampilan</button></div>
+  <div class="card"><h2 style="margin:0 0 4px">Menu pengajuan</h2><p class="mu" style="margin-top:0">Nonaktifkan menu yang tidak dipakai, atau tambah menu baru dengan kolom sendiri.</p>
+  ${Object.keys(MENU).map(k => { const off = (CF.off || []).includes(k); return `<div class="row" style="padding:8px 0;border-bottom:1px solid var(--bd)"><span>${esc(MENU[k].i)} ${esc(MENU[k].t)}${BASE[k] ? '' : ' <span class="mu">(baru)</span>'}</span><button class="pill ${off ? '' : 's2'}" style="background:none;cursor:pointer;min-height:32px" data-mt="${k}">${off ? '⊘ Nonaktif' : '● Aktif'}</button></div>`; }).join('')}
+  <button class="btn g" id="mtb">+ Tambah menu pengajuan</button><div id="mtf"></div></div>
   <div class="card"><h2 style="margin:0 0 8px">Ganti sandi admin</h2><label>Sandi saat ini</label>${pwBox('pl', '', 'current-password')}<label>Sandi baru</label>${pwBox('pb', 'Minimal 8 karakter, huruf dan angka')}<label>Ulangi sandi baru</label>${pwBox('pu')}<button class="btn" id="psv">Simpan sandi baru</button></div>`;
+}
+function builder() {
+  const T = [['teks', 'Teks'], ['angka', 'Angka'], ['pilihan', 'Pilihan'], ['area', 'Teks panjang']];
+  $('#mtf').innerHTML = `<div class="card" style="margin-top:12px"><label>Nama menu <span class="req">*</span></label><input data-m="t" maxlength="40" placeholder="Contoh: Pengajuan Cuti" value="${esc(mdef.t)}"><label>Deskripsi singkat</label><input data-m="d" maxlength="100" value="${esc(mdef.d)}"><label>Ikon</label><input data-m="i" maxlength="8" list="emo" value="${esc(mdef.i)}" style="width:120px"><label>Kolom isian</label>
+  ${kol.map((x, i) => `<div class="card" style="padding:10px"><div class="row" style="gap:8px;flex-wrap:wrap"><input data-k="${i}" data-p="l" placeholder="Nama kolom" value="${esc(x.l)}" style="flex:2;min-width:140px"><select data-k="${i}" data-p="y" style="flex:1;min-width:120px">${T.map(([v, t]) => `<option value="${v}" ${x.y === v ? 'selected' : ''}>${t}</option>`).join('')}</select><label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" data-k="${i}" data-p="w" ${x.w ? 'checked' : ''}> Wajib</label><button class="btn g sm" data-kx="${i}" aria-label="Hapus kolom">✕</button></div>${x.y === 'angka' ? `<input data-k="${i}" data-p="len" placeholder="Jumlah digit (kosongkan = bebas)" value="${esc(x.len)}" inputmode="numeric" style="margin-top:8px">` : x.y === 'pilihan' ? `<input data-k="${i}" data-p="o" placeholder="Opsi, pisahkan dengan koma: Ya, Tidak" value="${esc(x.o)}" style="margin-top:8px">` : ''}</div>`).join('')}
+  <div class="row" style="gap:8px;justify-content:flex-start;flex-wrap:wrap"><button class="btn g sm" id="mk">+ Tambah kolom</button><button class="btn sm" id="ms">Simpan menu baru</button><button class="btn g sm" id="mb">Batal</button></div></div>`;
 }
 function kecil(file) { // perkecil logo & ubah ke WebP/PNG agar muat di penyimpanan (≤ 45 KB)
   return new Promise((ok, no) => { const im = new Image(), u = URL.createObjectURL(file);
@@ -128,9 +145,18 @@ function bindSet() {
   const rr = () => adminRender($('#app'));
   $('#lgf').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { logoBaru = await kecil(f); pvLogo(); toast('Logo siap. Klik Simpan identitas.'); } catch (x) { toast('Gambar tidak bisa diproses. Coba berkas lain.', 1); } };
   $('#lgx').onclick = () => { logoBaru = ''; pvLogo(); };
-  $('#bsv').onclick = async () => { const b = $('#bsv'); b.disabled = true; const body = { nama: $('#bnm').value, sub: $('#bsb').value }; if (logoBaru !== undefined) body.logo = logoBaru; const r = await api('pengSimpan', body); b.disabled = false; if (!r.success) return toast(r.message, 1); BR = { v: r.v, nama: r.nama, sub: r.sub, logo: r.logo }; localStorage.setItem('br', JSON.stringify(BR)); logoBaru = undefined; paintBrand(); toast('Identitas aplikasi disimpan.'); };
+  const lv = (id, key, out) => $('#' + id).oninput = e => { CF[key] = +e.target.value; $('#' + out).textContent = CF[key]; paintBrand(); };
+  lv('fs', 'fs', 'fsv'); lv('lp', 'lp', 'lpv');
+  $('#lb').onchange = e => { CF.lb = e.target.value; paintBrand(); };
+  $('#lk').onchange = e => { CF.lk = e.target.checked ? 1 : 0; paintBrand(); };
+  $('#fnt').onchange = e => { CF.font = e.target.value; applyFont(); };
+  $('#bsv').onclick = async () => { const b = $('#bsv'); b.disabled = true; const ic = {}; document.querySelectorAll('[data-ic]').forEach(i => ic[i.dataset.ic] = i.value); const body = { nama: $('#bnm').value, sub: $('#bsb').value, fs: CF.fs, lp: CF.lp, lb: CF.lb, lk: CF.lk, font: CF.font, ic }; if (logoBaru !== undefined) body.logo = logoBaru; const r = await api('pengSimpan', body); b.disabled = false; if (!r.success) return toast(r.message, 1); logoBaru = undefined; setCfg(r); adminRender($('#app')); toast('Pengaturan disimpan.'); };
+  document.querySelectorAll('[data-mt]').forEach(b => b.onclick = async () => { const id = b.dataset.mt, off = CF.off || (CF.off = []), i = off.indexOf(id); if (i >= 0) off.splice(i, 1); else off.push(id); adminRender($('#app')); const r = await api('jenisSimpan', { op: 'toggle', id }); if (!r.success) { const j = off.indexOf(id); if (j >= 0) off.splice(j, 1); else off.push(id); adminRender($('#app')); return toast(r.message, 1); } setCfg(r); });
+  $('#mtb').onclick = () => { mdef = { t: '', d: '', i: '📄' }; kol = [{ l: '', y: 'teks', w: true, len: '', o: '' }]; builder(); };
+  const mf = $('#mtf');
+  mf.oninput = e => { const t = e.target; if (t.dataset.m) mdef[t.dataset.m] = t.value; else if (t.dataset.k !== undefined) { kol[+t.dataset.k][t.dataset.p] = t.type === 'checkbox' ? t.checked : t.value; if (t.dataset.p === 'y') builder(); } };
+  mf.onclick = async e => { const t = e.target.closest('button'); if (!t) return; if (t.id === 'mk') { kol.push({ l: '', y: 'teks', w: true, len: '', o: '' }); builder(); } else if (t.dataset.kx !== undefined) { kol.splice(+t.dataset.kx, 1); builder(); } else if (t.id === 'mb') { mf.innerHTML = ''; } else if (t.id === 'ms') { t.disabled = true; const r = await api('jenisSimpan', { op: 'tambah', t: mdef.t, d: mdef.d, i: mdef.i, f: kol }); t.disabled = false; if (!r.success) return toast(r.message, 1); setCfg(r); adminRender($('#app')); toast('Menu pengajuan baru ditambahkan.'); } };
   $('#sgt').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (document.documentElement.dataset.tema !== b.dataset.th) toggleTema(); rr(); };
-  $('#sgf').onclick = e => { const b = e.target.closest('button'); if (b) { tampil({ f: b.dataset.f }); rr(); } };
   $('#sgz').onclick = e => { const b = e.target.closest('button'); if (b) { tampil({ z: b.dataset.z }); rr(); } };
   $('#psv').onclick = async () => { if ($('#pb').value !== $('#pu').value) return toast('Ulangi sandi tidak sama.', 1); const r = await api('sandiSaya', { lama: $('#pl').value, baru: $('#pb').value }); if (!r.success) return toast(r.message, 1); toast('Sandi berhasil diganti.'); ['pl', 'pb', 'pu'].forEach(i => $('#' + i).value = ''); };
 }
