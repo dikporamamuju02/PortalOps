@@ -1,4 +1,5 @@
 /* SIAP Data — layar Admin (dashboard, tabel, kanban, detail, akun). Memakai helper dari app.js */
+let icBaru = {}, imp = null; // ikon gambar tertunda & proses impor akun
 let kol = [], mdef = {}; // pembuat menu pengajuan
 let logoBaru; // undefined = logo tidak diubah, '' = hapus logo
 let av = 'dash', q = '', fst = 'Semua', fjn = 'Semua', AK = null, sel = null, pre = null;
@@ -9,7 +10,7 @@ function adminRender(a) {
   document.body.classList.add('adm');
   const body = { dash: dashV, tabel: tabelV, kanban: kanbanV, akun: akunV, set: setV }[av]();
   a.innerHTML = `<aside class="side"><div class="brand" style="padding:6px 8px 14px">${brandMark(40)}${brandName()}</div>
-  ${[['dash', '🏠', 'Beranda'], ['tabel', '📥', 'Pengajuan'], ['kanban', '🗂', 'Kanban'], ['akun', '👥', 'Akun'], ['set', '⚙️', 'Pengaturan']].map(([k, i, l]) => `<button data-a="${k}" class="${av === k ? 'on' : ''}">${esc(CF.ic[k] || i)} ${l}${k === 'tabel' ? `<span class="bd">${cnt('Menunggu')}</span>` : ''}</button>`).join('')}
+  ${[['dash', '🏠', 'Beranda'], ['tabel', '📥', 'Pengajuan'], ['kanban', '🗂', 'Kanban'], ['akun', '👥', 'Akun'], ['set', '⚙️', 'Pengaturan']].map(([k, i, l]) => `<button data-a="${k}" class="${av === k ? 'on' : ''}">${ico(k, i)} ${l}${k === 'tabel' ? `<span class="bd">${cnt('Menunggu')}</span>` : ''}</button>`).join('')}
   <button class="lg" id="adout" style="margin-top:auto">↩ Keluar</button></aside><main class="main">${body}</main><div class="dr" id="dr"></div>`;
   a.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { av = b.dataset.a; if (av === 'akun' && !AK) loadAk(); adminRender(a); });
   $('#adout').onclick = () => { document.body.classList.remove('adm'); logout(); };
@@ -85,15 +86,68 @@ async function simpan(id, status, catatan) {
 
 // ---- Akun ----
 let rs = null, hs = null, amsg = '';
+const TPL = 'sep=;\r\nusername;npsn;sekolah;peran;sandi\r\ncontoh.operator;20219384;SDN 01 Contoh;operator;\r\ncontoh.kepsek;20219384;SDN 01 Contoh;kepsek;Sandi1234\r\n';
+function unduh(nama, teks) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + teks], { type: 'text/csv;charset=utf-8' })); a.download = nama; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+function csvParse(t) { // mendukung pemisah ; , atau tab, tanda kutip, BOM, dan baris "sep=;" dari Excel
+  const L = t.replace(/^\uFEFF/, '').split(/\r?\n/); let s = 0; while (s < L.length && /^sep=/i.test(L[s])) s++;
+  const b = L.slice(s).join('\n'), h = b.split('\n')[0] || '', n = c => h.split(c).length - 1, dl = n(';') >= n(',') && n(';') >= n('\t') ? ';' : n(',') >= n('\t') ? ',' : '\t';
+  const R = []; let r = [], f = '', q = false;
+  for (let i = 0; i < b.length; i++) { const c = b[i];
+    if (q) { if (c === '"') { if (b[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true; else if (c === dl) { r.push(f); f = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && b[i + 1] === '\n') i++; r.push(f); f = ''; R.push(r); r = []; } else f += c; }
+  if (f || r.length) { r.push(f); R.push(r); }
+  return R.filter(x => x.some(y => String(y).trim()));
+}
+function impBaca(teks) {
+  const R = csvParse(teks); if (R.length < 2) throw new Error('Berkas kosong atau tidak ada baris data.');
+  const H = R[0].map(x => String(x).trim().toLowerCase().replace(/[^a-z]/g, '')), col = (...n) => H.findIndex(h => n.includes(h));
+  const iu = col('username', 'namapengguna', 'user'), inp = col('npsn'), isk = col('sekolah', 'namasekolah'), ir = col('peran', 'role'), ip = col('sandi', 'password', 'katasandi');
+  if (iu < 0 || inp < 0 || isk < 0) throw new Error('Kolom username, npsn, dan sekolah wajib ada. Gunakan format dari tombol "Unduh format".');
+  const seen = {}, ada = new Set((AK || []).map(a => a.username.toLowerCase()));
+  const rows = R.slice(1, 1001).map((r, n) => ({ u: (r[iu] || '').trim(), n: (r[inp] || '').replace(/\s/g, ''), s: (r[isk] || '').trim(), r: ir >= 0 ? (r[ir] || '').trim() : '', p: ip >= 0 ? (r[ip] || '').trim() : '', no: n + 2 })).filter(o => !/^contoh/i.test(o.u));
+  rows.forEach(o => { const lo = o.u.toLowerCase(); o.e = !/^[A-Za-z0-9._-]{3,40}$/.test(o.u) ? 'Nama pengguna tidak valid' : !/^\d{5,12}$/.test(o.n) ? 'NPSN harus angka' : o.s.length < 3 ? 'Nama sekolah kosong' : (o.r && !/^(operator|kepsek|kepala ?sekolah)$/i.test(o.r)) ? 'Peran harus operator/kepsek' : (o.p && !(o.p.length >= 8 && /\d/.test(o.p) && /[A-Za-z]/.test(o.p))) ? 'Sandi min. 8 karakter, huruf & angka' : seen[lo] ? 'Duplikat di berkas' : ada.has(lo) ? 'Sudah terdaftar' : ''; seen[lo] = 1; });
+  if (!rows.length) throw new Error('Tidak ada baris data (baris contoh dilewati).');
+  return rows;
+}
+function impView() {
+  if (!imp) return '';
+  if (imp.err) return `<div class="warn">⚠ ${esc(imp.err)}</div>`;
+  if (imp.jalan) return `<p class="mu" id="impp" style="margin-top:12px">Memproses…</p>`;
+  if (imp.hasil) { const ok = imp.hasil.filter(h => h.ok), gl = imp.hasil.filter(h => !h.ok);
+    return `<div class="card" style="margin-top:12px"><b>Selesai: ${ok.length} akun berhasil dibuat${gl.length ? `, ${gl.length} gagal` : ''}.</b>${gl.length ? `<div class="mu" style="margin-top:6px">${gl.slice(0, 10).map(h => esc(h.u) + ': ' + esc(h.m)).join('<br>')}</div>` : ''}<div class="warn">Sandi yang dibuat otomatis hanya tampil sekali. Unduh daftarnya sekarang dan simpan dengan aman.</div><div class="row" style="gap:8px;justify-content:flex-start;margin-top:8px;flex-wrap:wrap"><button class="btn sm" id="iun">⬇ Unduh daftar akun & sandi</button><button class="btn g sm" id="itu">Tutup</button></div></div>`; }
+  const v = imp.rows.filter(r => !r.e), x = imp.rows.length - v.length;
+  return `<div style="margin-top:12px"><b>${imp.rows.length} baris dibaca: <span style="color:var(--gr)">${v.length} siap</span>${x ? `, <span style="color:var(--rd)">${x} bermasalah (dilewati)</span>` : ''}</b>
+  <div class="tw" style="max-height:320px;overflow:auto"><table><thead><tr><th>Baris</th><th>Username</th><th>NPSN</th><th>Sekolah</th><th>Peran</th><th>Sandi</th><th>Status</th></tr></thead><tbody>${imp.rows.slice(0, 150).map(o => `<tr style="cursor:default"><td class="mono">${o.no}</td><td class="mono">${esc(o.u)}</td><td class="mono">${esc(o.n)}</td><td>${esc(o.s)}</td><td>${/kepala|kepsek/i.test(o.r) ? 'Kepala sekolah' : 'Operator'}</td><td class="mu">${o.p ? 'sesuai berkas' : 'acak'}</td><td>${o.e ? `<span style="color:var(--rd)">✕ ${esc(o.e)}</span>` : '<span style="color:var(--gr)">✓ siap</span>'}</td></tr>`).join('')}</tbody></table></div>
+  <div class="row" style="gap:8px;justify-content:flex-start;margin-top:10px;flex-wrap:wrap"><button class="btn sm" id="iok" ${v.length ? '' : 'disabled'}>Impor ${v.length} akun</button><button class="btn g sm" id="iba">Batal</button></div></div>`;
+}
+async function impJalan() {
+  const valid = imp.rows.filter(r => !r.e); imp = { jalan: true, info: valid, hasil: [] }; adminRender($('#app'));
+  const bag = []; for (let i = 0; i < valid.length; i += 15) bag.push(valid.slice(i, i + 15)); let idx = 0, sel = 0; const hasil = [];
+  const kerja = async () => { while (idx < bag.length) { const b = bag[idx++], r = await api('akunImpor', { baris: b.map(x => ({ u: x.u, n: x.n, s: x.s, r: x.r, p: x.p })) });
+    if (r.success) hasil.push(...r.hasil); else b.forEach(x => hasil.push({ u: x.u, ok: false, m: r.message })); sel += b.length; const p = $('#impp'); if (p) p.textContent = `Memproses ${sel} dari ${valid.length} akun…`; } };
+  await Promise.all([kerja(), kerja(), kerja()]);
+  imp = { info: valid, hasil }; await loadAk(); adminRender($('#app')); toast('Impor selesai.');
+}
+function impUnduh() {
+  const cell = v => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; }, info = {}; imp.info.forEach(r => info[r.u] = r);
+  const L = ['username;npsn;sekolah;peran;sandi']; imp.hasil.filter(h => h.ok).forEach(h => { const i = info[h.u] || {}; L.push([h.u, i.n, i.s, h.r, h.gen ? h.sandi : '(sesuai berkas)'].map(cell).join(';')); });
+  unduh('daftar-akun-dan-sandi.csv', 'sep=;\r\n' + L.join('\r\n'));
+}
 async function loadAk() { const r = await api('akunList'); if (r.success) { AK = r.data; adminRender($('#app')); } else toast(r.message, 1); }
 function akunV() {
   return `<div class="row"><div><h1>Kelola Akun</h1><p class="mu">${AK ? AK.length : '…'} akun operator & kepala sekolah</p></div></div>
   <div class="card"><div class="row" style="gap:8px;flex-wrap:wrap"><input id="au" placeholder="Nama pengguna" style="flex:1;min-width:140px"><input id="an" placeholder="NPSN" style="flex:1;min-width:100px" inputmode="numeric"><input id="as" placeholder="Nama sekolah" style="flex:2;min-width:160px"><select id="ar" style="width:auto"><option value="operator">Operator</option><option value="kepsek">Kepala sekolah</option></select><div style="flex:2;min-width:200px">${pwBox('ap', 'Sandi (kosongkan = acak)')}</div><button class="btn sm" id="at">+ Tambah akun</button></div><div id="am">${amsg}</div></div>
+  <div class="card"><h2 style="margin:0 0 4px">Impor akun operator sekaligus</h2><p class="mu" style="margin-top:0">1) Unduh format · 2) isi di Excel atau Google Sheets, simpan sebagai CSV · 3) unggah di sini. Baris contoh dilewati otomatis.</p>
+  <div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap"><button class="btn g sm" id="ifm">⬇ Unduh format (CSV)</button><input type="file" id="iff" accept=".csv,.txt,text/csv" style="flex:1;min-width:200px;padding-top:10px"></div><div id="imv">${impView()}</div></div>
   ${rs ? `<div class="card"><b>Reset sandi: ${esc(rs)}</b><div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><div style="flex:1;min-width:200px">${pwBox('rp', 'Ketik sandi baru (kosongkan = acak)')}</div><button class="btn sm" id="rok">Simpan sandi</button><button class="btn g sm" id="rx">Batal</button></div><p class="mu">Minimal 8 karakter, berisi huruf dan angka.</p></div>` : ''}
   ${hs ? `<div class="card" style="border-color:var(--rd)"><b>Hapus akun ${esc(hs)}?</b><p class="mu">Akun ini tidak bisa masuk lagi. Pengajuan yang sudah dikirim sekolahnya tetap tersimpan. Tindakan ini tidak bisa dibatalkan.</p><div class="row" style="gap:8px;justify-content:flex-start"><button class="btn sm" id="hok" style="background:var(--rd);width:auto">Ya, hapus akun</button><button class="btn g sm" id="hx">Batal</button></div></div>` : ''}
   <div class="card tw">${AK ? `<table><thead><tr><th>Sekolah</th><th>NPSN</th><th>Peran</th><th>Status</th><th></th></tr></thead><tbody>${AK.map(a => `<tr style="cursor:default"><td>${esc(a.sekolah)}<div class="mu mono">${esc(a.username)}</div></td><td class="mono">${esc(a.npsn)}</td><td>${a.role === 'kepsek' ? 'Kepala sekolah' : 'Operator'}</td><td><button class="pill ${a.aktif ? 's2' : ''}" style="background:none;cursor:pointer;min-height:32px" data-t="${esc(a.username)}">${a.aktif ? '● Aktif' : '⊘ Nonaktif'}</button></td><td style="white-space:nowrap"><button class="btn g sm" data-r="${esc(a.username)}">↻ Reset sandi</button> <button class="btn g sm" data-h="${esc(a.username)}" style="color:var(--rd)">🗑 Hapus</button></td></tr>`).join('') || '<tr><td colspan="5" class="mu">Belum ada akun.</td></tr>'}</tbody></table>` : skA()}</div>`;
 }
 function bindAkun() {
+  $('#ifm').onclick = () => unduh('format-impor-akun.csv', TPL);
+  $('#iff').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { imp = { rows: impBaca(await f.text()) }; } catch (x) { imp = { err: x.message }; } adminRender($('#app')); };
+  [['iba', () => { imp = null; adminRender($('#app')); }], ['itu', () => { imp = null; adminRender($('#app')); }], ['iun', impUnduh], ['iok', impJalan]].forEach(([id, fn]) => { const el = $('#' + id); if (el) el.onclick = fn; });
   $('#at').onclick = async () => { const r = await api('akunTambah', { username: $('#au').value.trim(), npsn: $('#an').value.trim(), sekolah: $('#as').value.trim(), role: $('#ar').value, sandi: $('#ap').value }); if (!r.success) return toast(r.message, 1); amsg = `<div class="warn">${esc(r.message)} Sandi: <b class="mono">${esc(r.sandi)}</b></div>`; loadAk(); };
   document.querySelectorAll('[data-t]').forEach(b => b.onclick = async () => { const a = AK.find(x => x.username === b.dataset.t); a.aktif = !a.aktif; adminRender($('#app')); const r = await api('akunUbah', { username: a.username, aktif: a.aktif }); if (!r.success) { a.aktif = !a.aktif; adminRender($('#app')); toast(r.message, 1); } });
   document.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { rs = b.dataset.r; hs = null; amsg = ''; adminRender($('#app')); const i = $('#rp'); if (i) i.focus(); });
@@ -120,7 +174,7 @@ function setV() {
   <label>Ukuran logo di dalam bingkai: <b id="lpv">${CF.lp}</b>%</label><input type="range" id="lp" min="40" max="100" value="${CF.lp}">
   <label>Bentuk bingkai</label><select id="lb">${[['membulat', 'Sudut membulat'], ['lingkaran', 'Lingkaran'], ['persegi', 'Persegi']].map(([v, t]) => `<option value="${v}" ${CF.lb === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
   <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="lk" ${CF.lk ? 'checked' : ''}> Beri garis tepi pada bingkai</label>
-  <label>Ikon menu admin <span class="mu">(ketik atau pilih emoji)</span></label><div class="g2">${[['dash', 'Beranda'], ['tabel', 'Pengajuan'], ['kanban', 'Kanban'], ['akun', 'Akun'], ['set', 'Pengaturan']].map(([k, l]) => `<div><span class="mu">${l}</span><input data-ic="${k}" value="${esc(CF.ic[k])}" maxlength="8" list="emo"></div>`).join('')}</div>
+  <label>Ikon menu admin <span class="mu">(ketik emoji, atau unggah gambar sendiri)</span></label><div class="g2">${[['dash', 'Beranda'], ['tabel', 'Pengajuan'], ['kanban', 'Kanban'], ['akun', 'Akun'], ['set', 'Pengaturan']].map(([k, l]) => `<div class="card" style="padding:10px;margin:0"><span class="mu">${l}</span><div class="row" style="justify-content:flex-start;gap:8px;margin:6px 0"><span class="mi-pv" id="icp_${k}">${icPrev(k)}</span><input data-ic="${k}" value="${esc(CF.ic[k])}" maxlength="8" list="emo"></div><input type="file" data-icf="${k}" accept="image/png,image/jpeg,image/webp" style="padding-top:10px;height:44px;font-size:12px"><button class="btn g sm" data-icx="${k}" style="margin-top:6px">Hapus gambar</button></div>`).join('')}</div>
   <datalist id="emo">${['🏠', '📥', '🗂', '👥', '⚙️', '📋', '📊', '🔔', '🏫', '📁', '📝', '🔑', '🧾', '📌', '⭐', '🎓', '📣', '🛠'].map(e => `<option value="${e}">`).join('')}</datalist>
   <label>Jenis font</label><select id="fnt">${FONT_LIST.map(f => `<option ${CF.font === f ? 'selected' : ''}>${f}</option>`).join('')}</select>
   <button class="btn" id="bsv">Simpan identitas & tampilan</button></div>
@@ -135,9 +189,10 @@ function builder() {
   ${kol.map((x, i) => `<div class="card" style="padding:10px"><div class="row" style="gap:8px;flex-wrap:wrap"><input data-k="${i}" data-p="l" placeholder="Nama kolom" value="${esc(x.l)}" style="flex:2;min-width:140px"><select data-k="${i}" data-p="y" style="flex:1;min-width:120px">${T.map(([v, t]) => `<option value="${v}" ${x.y === v ? 'selected' : ''}>${t}</option>`).join('')}</select><label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" data-k="${i}" data-p="w" ${x.w ? 'checked' : ''}> Wajib</label><button class="btn g sm" data-kx="${i}" aria-label="Hapus kolom">✕</button></div>${x.y === 'angka' ? `<input data-k="${i}" data-p="len" placeholder="Jumlah digit (kosongkan = bebas)" value="${esc(x.len)}" inputmode="numeric" style="margin-top:8px">` : x.y === 'pilihan' ? `<input data-k="${i}" data-p="o" placeholder="Opsi, pisahkan dengan koma: Ya, Tidak" value="${esc(x.o)}" style="margin-top:8px">` : ''}</div>`).join('')}
   <div class="row" style="gap:8px;justify-content:flex-start;flex-wrap:wrap"><button class="btn g sm" id="mk">+ Tambah kolom</button><button class="btn sm" id="ms">Simpan menu baru</button><button class="btn g sm" id="mb">Batal</button></div></div>`;
 }
-function kecil(file) { // perkecil logo & ubah ke WebP/PNG agar muat di penyimpanan (≤ 45 KB)
+function icPrev(k) { const v = icBaru[k] !== undefined ? icBaru[k] : (CF.icimg || {})[k]; return v ? `<img src="${esc(v)}" alt="">` : esc(CF.ic[k]); }
+function kecil(file, ukuran = [192, 160, 128, 96, 64], batas = 45000) { // perkecil logo & ubah ke WebP/PNG agar muat di penyimpanan (≤ 45 KB)
   return new Promise((ok, no) => { const im = new Image(), u = URL.createObjectURL(file);
-    im.onload = () => { URL.revokeObjectURL(u); for (const m of [192, 160, 128, 96, 64]) for (const q of [.9, .75]) { const k = Math.min(1, m / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k)); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); const x = c.toDataURL('image/webp', q); if (x.length <= 45000) return ok(x); } no(); };
+    im.onload = () => { URL.revokeObjectURL(u); for (const m of ukuran) for (const q of [.9, .75]) { const k = Math.min(1, m / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k)); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); const x = c.toDataURL('image/webp', q); if (x.length <= batas) return ok(x); } no(); };
     im.onerror = no; im.src = u; });
 }
 function pvLogo() { const l = logoBaru === undefined ? BR.logo : logoBaru, p = $('#lgp'); p.classList.toggle('has', !!l); p.innerHTML = l ? `<img src="${esc(l)}" alt="">` : '🗂'; }
@@ -145,12 +200,15 @@ function bindSet() {
   const rr = () => adminRender($('#app'));
   $('#lgf').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { logoBaru = await kecil(f); pvLogo(); toast('Logo siap. Klik Simpan identitas.'); } catch (x) { toast('Gambar tidak bisa diproses. Coba berkas lain.', 1); } };
   $('#lgx').onclick = () => { logoBaru = ''; pvLogo(); };
+  document.querySelectorAll('[data-icf]').forEach(i => i.onchange = async e => { const f = e.target.files[0], k = i.dataset.icf; if (!f) return; try { icBaru[k] = await kecil(f, [64, 48, 32], 8000); $('#icp_' + k).innerHTML = icPrev(k); toast('Gambar ikon siap. Klik Simpan.'); } catch (x) { toast('Gambar tidak bisa diproses. Coba berkas lain.', 1); } });
+  document.querySelectorAll('[data-icx]').forEach(b => b.onclick = () => { icBaru[b.dataset.icx] = ''; $('#icp_' + b.dataset.icx).innerHTML = icPrev(b.dataset.icx); });
+  document.querySelectorAll('[data-ic]').forEach(i => i.oninput = () => { CF.ic[i.dataset.ic] = i.value; $('#icp_' + i.dataset.ic).innerHTML = icPrev(i.dataset.ic); });
   const lv = (id, key, out) => $('#' + id).oninput = e => { CF[key] = +e.target.value; $('#' + out).textContent = CF[key]; paintBrand(); };
   lv('fs', 'fs', 'fsv'); lv('lp', 'lp', 'lpv');
   $('#lb').onchange = e => { CF.lb = e.target.value; paintBrand(); };
   $('#lk').onchange = e => { CF.lk = e.target.checked ? 1 : 0; paintBrand(); };
   $('#fnt').onchange = e => { CF.font = e.target.value; applyFont(); };
-  $('#bsv').onclick = async () => { const b = $('#bsv'); b.disabled = true; const ic = {}; document.querySelectorAll('[data-ic]').forEach(i => ic[i.dataset.ic] = i.value); const body = { nama: $('#bnm').value, sub: $('#bsb').value, fs: CF.fs, lp: CF.lp, lb: CF.lb, lk: CF.lk, font: CF.font, ic }; if (logoBaru !== undefined) body.logo = logoBaru; const r = await api('pengSimpan', body); b.disabled = false; if (!r.success) return toast(r.message, 1); logoBaru = undefined; setCfg(r); adminRender($('#app')); toast('Pengaturan disimpan.'); };
+  $('#bsv').onclick = async () => { const b = $('#bsv'); b.disabled = true; const ic = {}; document.querySelectorAll('[data-ic]').forEach(i => ic[i.dataset.ic] = i.value); const body = { nama: $('#bnm').value, sub: $('#bsb').value, icimg: icBaru, fs: CF.fs, lp: CF.lp, lb: CF.lb, lk: CF.lk, font: CF.font, ic }; if (logoBaru !== undefined) body.logo = logoBaru; const r = await api('pengSimpan', body); b.disabled = false; if (!r.success) return toast(r.message, 1); logoBaru = undefined; icBaru = {}; setCfg(r); adminRender($('#app')); toast('Pengaturan disimpan.'); };
   document.querySelectorAll('[data-mt]').forEach(b => b.onclick = async () => { const id = b.dataset.mt, off = CF.off || (CF.off = []), i = off.indexOf(id); if (i >= 0) off.splice(i, 1); else off.push(id); adminRender($('#app')); const r = await api('jenisSimpan', { op: 'toggle', id }); if (!r.success) { const j = off.indexOf(id); if (j >= 0) off.splice(j, 1); else off.push(id); adminRender($('#app')); return toast(r.message, 1); } setCfg(r); });
   $('#mtb').onclick = () => { mdef = { t: '', d: '', i: '📄' }; kol = [{ l: '', y: 'teks', w: true, len: '', o: '' }]; builder(); };
   const mf = $('#mtf');

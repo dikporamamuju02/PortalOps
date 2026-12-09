@@ -10,7 +10,7 @@ const BASE = {
   kode: { t: 'Kode registrasi sekolah', i: '🏫', d: 'Minta kode registrasi baru untuk instalasi Dapodik.', f: [F('npsn_sekolah', 'NPSN', '8 digit'), F('nama_operator', 'Nama operator', ''), F('alasan', 'Alasan permintaan', '', { area: 1 })], j: 'nama_operator' },
   pdbaru: { t: 'Peserta didik baru', i: '🎓', d: 'Pengajuan input siswa baru atau mutasi masuk.', f: [F('nama_siswa', 'Nama siswa', ''), F('nisn', 'NISN', '10 digit angka', { len: 10 }), F('nik', 'NIK', '16 digit angka', { len: 16 }), F('ttl', 'Tempat & tanggal lahir', ''), F('nama_ibu', 'Nama ibu', ''), F('kelas_tujuan', 'Kelas tujuan', 'Contoh: Kelas 1A')], j: 'nama_siswa' }
 };
-const CF0 = { fs: 40, lp: 100, lb: 'membulat', lk: 0, font: 'Plus Jakarta Sans', ic: { dash: '🏠', tabel: '📥', kanban: '🗂', akun: '👥', set: '⚙️' }, off: [], jenis: [] };
+const CF0 = { fs: 40, lp: 100, lb: 'membulat', lk: 0, font: 'Plus Jakarta Sans', ic: { dash: '🏠', tabel: '📥', kanban: '🗂', akun: '👥', set: '⚙️' }, off: [], jenis: [], icimg: {} };
 const cfMerge = c => ({ ...CF0, ...(c || {}), ic: { ...CF0.ic, ...((c || {}).ic || {}) } });
 let CF = (() => { try { return cfMerge(JSON.parse(localStorage.getItem('cf'))); } catch (e) { return cfMerge(); } })();
 let MENU;
@@ -19,6 +19,7 @@ function buildMenu() { // menu bawaan + menu buatan admin; jenis tak dikenal tid
   MENU = new Proxy(m, { get: (t, k) => (k in t || typeof k === 'symbol') ? t[k] : { t: String(k), i: '📄', d: '', f: [], j: 'id' } });
 }
 buildMenu();
+const ico = (key, fb) => key && CF.icimg && CF.icimg[key] ? `<img class="mi" src="${esc(CF.icimg[key])}" alt="">` : esc(key && CF.ic[key] ? CF.ic[key] : fb);
 const aktif = () => Object.keys(MENU).filter(k => !(CF.off || []).includes(k));
 const FONT_LIST = ['Plus Jakarta Sans', 'Inter', 'Poppins', 'Nunito', 'Roboto', 'Montserrat', 'Lato', 'Open Sans', 'Source Sans 3', 'Merriweather'];
 function applyFont() { const f = FONT_LIST.includes(CF.font) ? CF.font : 'Plus Jakarta Sans'; if (f !== 'Plus Jakarta Sans') { let l = document.getElementById('gf'); if (!l) { l = document.createElement('link'); l.id = 'gf'; l.rel = 'stylesheet'; document.head.appendChild(l); } l.href = 'https://fonts.googleapis.com/css2?family=' + f.replace(/ /g, '+') + ':wght@400;500;600;700&display=swap'; } document.documentElement.style.setProperty('--ff', `"${f}",system-ui,-apple-system,"Segoe UI",sans-serif`); }
@@ -80,7 +81,7 @@ function bindLogin() {
     if (!r.success) return toast(r.message, 1); S = { token: r.token, me: r.me }; localStorage.setItem('sesi', JSON.stringify(S)); view = 'home'; render(); muat(true); };
   $('#tm').onclick = toggleTema; $('#go').onclick = go; ['u', 'p'].forEach(i => $('#' + i).addEventListener('keydown', e => { if (e.key === 'Enter') go(); }));
 }
-const nav = () => { const ok = S.me.role === 'operator'; return `<nav>${[['home', '🏠', 'Beranda'], ...(ok ? [['form', '📝', 'Ajukan']] : []), ['list', '📋', 'Pengajuan'], ['tema', '🌓', 'Tema'], ['out', '👤', 'Keluar']].map(([k, i, l]) => `<button data-v="${k}" class="${view === k ? 'on' : ''}"><div>${esc(k === 'home' ? CF.ic.dash : k === 'list' ? CF.ic.tabel : i)}</div>${l}</button>`).join('')}</nav>`; };
+const nav = () => { const ok = S.me.role === 'operator'; return `<nav>${[['home', '🏠', 'Beranda'], ...(ok ? [['form', '📝', 'Ajukan']] : []), ['list', '📋', 'Pengajuan'], ['tema', '🌓', 'Tema'], ['out', '👤', 'Keluar']].map(([k, i, l]) => `<button data-v="${k}" class="${view === k ? 'on' : ''}"><div>${ico(k === 'home' ? 'dash' : k === 'list' ? 'tabel' : '', i)}</div>${l}</button>`).join('')}</nav>`; };
 function bindNav() { document.querySelectorAll('nav button').forEach(b => b.onclick = () => { if (b.dataset.v === 'tema') return toggleTema(); if (b.dataset.v === 'out') return logout(); view = b.dataset.v; render(); }); }
 const rows = () => DATA?.rows || [], skel = () => '<div class="sk"></div>'.repeat(4);
 function homeView() {
