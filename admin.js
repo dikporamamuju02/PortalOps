@@ -1,4 +1,5 @@
 /* SIAP Data — layar Admin (dashboard, tabel, kanban, detail, akun). Memakai helper dari app.js */
+let logoBaru; // undefined = logo tidak diubah, '' = hapus logo
 let av = 'dash', q = '', fst = 'Semua', fjn = 'Semua', AK = null, sel = null, pre = null;
 const STS = Object.keys(ST), when = t => { const m = (Date.now() - new Date(t)) / 6e4; return m < 60 ? Math.max(1, m | 0) + ' mnt lalu' : m < 1440 ? (m / 60 | 0) + ' jam lalu' : (m / 1440 | 0) + ' hari lalu'; };
 const cnt = s => rows().filter(o => o.status === s).length;
@@ -6,7 +7,7 @@ const cnt = s => rows().filter(o => o.status === s).length;
 function adminRender(a) {
   document.body.classList.add('adm');
   const body = { dash: dashV, tabel: tabelV, kanban: kanbanV, akun: akunV, set: setV }[av]();
-  a.innerHTML = `<aside class="side"><div style="padding:6px 10px 14px"><b>SIAP Data</b><div class="mu">Dinas Pendidikan</div></div>
+  a.innerHTML = `<aside class="side"><div class="brand" style="padding:6px 8px 14px">${brandMark(40)}${brandName()}</div>
   ${[['dash', '🏠', 'Beranda'], ['tabel', '📥', 'Pengajuan'], ['kanban', '🗂', 'Kanban'], ['akun', '👥', 'Akun'], ['set', '⚙️', 'Pengaturan']].map(([k, i, l]) => `<button data-a="${k}" class="${av === k ? 'on' : ''}">${i} ${l}${k === 'tabel' ? `<span class="bd">${cnt('Menunggu')}</span>` : ''}</button>`).join('')}
   <button class="lg" id="adout" style="margin-top:auto">↩ Keluar</button></aside><main class="main">${body}</main><div class="dr" id="dr"></div>`;
   a.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { av = b.dataset.a; if (av === 'akun' && !AK) loadAk(); adminRender(a); });
@@ -111,10 +112,23 @@ function setV() {
   <label>Jenis font</label><div class="seg" id="sgf">${Object.keys(FONTS).map(f => `<button data-f="${f}" style="font-family:${FONTS[f]}" class="${(t.f || 'Standar') === f ? 'on' : ''}">${f}</button>`).join('')}</div>
   <label>Ukuran tulisan</label><div class="seg" id="sgz">${Object.keys(ZOOMS).map(z => `<button data-z="${z}" class="${(t.z || 'Normal') === z ? 'on' : ''}">${z}</button>`).join('')}</div>
   <p class="mu" style="margin-top:12px">Contoh: Pengajuan perbaikan data siswa SDN 01 Sukamaju, NISN 0094827163.</p></div>
+  <div class="card"><h2 style="margin:0 0 4px">Identitas & logo</h2><p class="mu" style="margin-top:0">Logo dan nama tampil di semua halaman: halaman depan, login, operator, dan admin.</p>
+  <div class="row" style="justify-content:flex-start;gap:16px;flex-wrap:wrap"><span class="pv ${(logoBaru === undefined ? BR.logo : logoBaru) ? 'has' : ''}" id="lgp" style="width:72px;height:72px;font-size:34px">${(logoBaru === undefined ? BR.logo : logoBaru) ? `<img src="${esc(logoBaru === undefined ? BR.logo : logoBaru)}" alt="">` : '🗂'}</span>
+  <div style="flex:1;min-width:220px"><input id="lgf" type="file" accept="image/png,image/jpeg,image/webp" style="padding-top:10px"><button class="btn g sm" id="lgx" style="margin-top:8px">Hapus logo</button><p class="mu" style="margin:8px 0 0">PNG, JPG, atau WebP. Otomatis diperkecil. Paling bagus berbentuk persegi dengan latar transparan.</p></div></div>
+  <label>Nama aplikasi</label><input id="bnm" maxlength="40" value="${esc(BR.nama)}"><label>Subjudul</label><input id="bsb" maxlength="60" value="${esc(BR.sub)}"><button class="btn" id="bsv">Simpan identitas</button></div>
   <div class="card"><h2 style="margin:0 0 8px">Ganti sandi admin</h2><label>Sandi saat ini</label>${pwBox('pl', '', 'current-password')}<label>Sandi baru</label>${pwBox('pb', 'Minimal 8 karakter, huruf dan angka')}<label>Ulangi sandi baru</label>${pwBox('pu')}<button class="btn" id="psv">Simpan sandi baru</button></div>`;
 }
+function kecil(file) { // perkecil logo & ubah ke WebP/PNG agar muat di penyimpanan (≤ 45 KB)
+  return new Promise((ok, no) => { const im = new Image(), u = URL.createObjectURL(file);
+    im.onload = () => { URL.revokeObjectURL(u); for (const m of [192, 160, 128, 96, 64]) for (const q of [.9, .75]) { const k = Math.min(1, m / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k)); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); const x = c.toDataURL('image/webp', q); if (x.length <= 45000) return ok(x); } no(); };
+    im.onerror = no; im.src = u; });
+}
+function pvLogo() { const l = logoBaru === undefined ? BR.logo : logoBaru, p = $('#lgp'); p.classList.toggle('has', !!l); p.innerHTML = l ? `<img src="${esc(l)}" alt="">` : '🗂'; }
 function bindSet() {
   const rr = () => adminRender($('#app'));
+  $('#lgf').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { logoBaru = await kecil(f); pvLogo(); toast('Logo siap. Klik Simpan identitas.'); } catch (x) { toast('Gambar tidak bisa diproses. Coba berkas lain.', 1); } };
+  $('#lgx').onclick = () => { logoBaru = ''; pvLogo(); };
+  $('#bsv').onclick = async () => { const b = $('#bsv'); b.disabled = true; const body = { nama: $('#bnm').value, sub: $('#bsb').value }; if (logoBaru !== undefined) body.logo = logoBaru; const r = await api('pengSimpan', body); b.disabled = false; if (!r.success) return toast(r.message, 1); BR = { v: r.v, nama: r.nama, sub: r.sub, logo: r.logo }; localStorage.setItem('br', JSON.stringify(BR)); logoBaru = undefined; paintBrand(); toast('Identitas aplikasi disimpan.'); };
   $('#sgt').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (document.documentElement.dataset.tema !== b.dataset.th) toggleTema(); rr(); };
   $('#sgf').onclick = e => { const b = e.target.closest('button'); if (b) { tampil({ f: b.dataset.f }); rr(); } };
   $('#sgz').onclick = e => { const b = e.target.closest('button'); if (b) { tampil({ z: b.dataset.z }); rr(); } };

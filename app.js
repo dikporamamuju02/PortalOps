@@ -10,9 +10,19 @@ const MENU = {
   kode: { t: 'Kode registrasi sekolah', i: '🏫', d: 'Minta kode registrasi baru untuk instalasi Dapodik.', f: [F('npsn_sekolah', 'NPSN', '8 digit'), F('nama_operator', 'Nama operator', ''), F('alasan', 'Alasan permintaan', '', { area: 1 })], j: 'nama_operator' },
   pdbaru: { t: 'Peserta didik baru', i: '🎓', d: 'Pengajuan input siswa baru atau mutasi masuk.', f: [F('nama_siswa', 'Nama siswa', ''), F('nisn', 'NISN', '10 digit angka', { len: 10 }), F('nik', 'NIK', '16 digit angka', { len: 16 }), F('ttl', 'Tempat & tanggal lahir', ''), F('nama_ibu', 'Nama ibu', ''), F('kelas_tujuan', 'Kelas tujuan', 'Contoh: Kelas 1A')], j: 'nama_siswa' }
 };
-const FONTS = { 'Standar': 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif', 'Mudah dibaca': 'Verdana,Tahoma,sans-serif', 'Klasik': 'Georgia,"Times New Roman",serif', 'Monospasi': 'ui-monospace,Consolas,monospace' }, ZOOMS = { 'Kecil': .9, 'Normal': 1, 'Besar': 1.15, 'Sangat besar': 1.3 };
+let BR = (() => { try { return JSON.parse(localStorage.getItem('br')); } catch (e) { return null; } })() || { v: '', nama: 'SIAP Data', sub: 'Dinas Pendidikan', logo: '' };
+const imgSrc = () => BR.logo ? `<img src="${esc(BR.logo)}" alt="">` : '🗂';
+const brandMark = sz => `<span class="bm ${BR.logo ? 'has' : ''}" style="width:${sz}px;height:${sz}px;font-size:${sz / 2}px">${imgSrc()}</span>`;
+const brandName = () => `<span><b class="bn">${esc(BR.nama)}</b><small class="bs mu">${esc(BR.sub)}</small></span>`;
+function paintBrand() {
+  document.querySelectorAll('.bm').forEach(e => { e.classList.toggle('has', !!BR.logo); e.innerHTML = imgSrc(); });
+  document.querySelectorAll('.bn').forEach(e => e.textContent = BR.nama); document.querySelectorAll('.bs').forEach(e => e.textContent = BR.sub);
+  document.title = BR.nama; let l = document.querySelector('link[rel=icon]'); if (!l) { l = document.createElement('link'); l.rel = 'icon'; document.head.appendChild(l); } if (BR.logo) l.href = BR.logo;
+}
+async function loadBrand() { try { const r = await (await fetch(APP_CONFIG.GAS_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'publik', data: { v: BR.v } }) })).json(); if (r.success && !r.same) { BR = { v: r.v, nama: r.nama, sub: r.sub, logo: r.logo }; localStorage.setItem('br', JSON.stringify(BR)); paintBrand(); } } catch (e) {} }
+const FONTS = { 'Standar': '"Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif', 'Mudah dibaca': 'Verdana,Tahoma,sans-serif', 'Klasik': 'Georgia,"Times New Roman",serif', 'Monospasi': 'ui-monospace,Consolas,monospace' }, ZOOMS = { 'Kecil': .9, 'Normal': 1, 'Besar': 1.15, 'Sangat besar': 1.3 };
 function tampil(set) { let t = {}; try { t = JSON.parse(localStorage.getItem('tamp') || '{}'); } catch (e) {} if (set) { t = { ...t, ...set }; try { localStorage.setItem('tamp', JSON.stringify(t)); } catch (e) {} } const r = document.documentElement.style; r.setProperty('--ff', FONTS[t.f] || FONTS.Standar); r.setProperty('--zm', ZOOMS[t.z] || 1); return t; }
-tampil();
+tampil(); paintBrand();
 const pwBox = (id, ph = '', ac = 'new-password') => `<div class="pw"><input id="${id}" type="password" placeholder="${esc(ph)}" autocomplete="${ac}"><button type="button" class="eye" data-e="${id}" aria-label="Tampilkan sandi">👁</button></div>`;
 document.addEventListener('click', e => { const b = e.target.closest('.eye'); if (!b) return; const i = document.getElementById(b.dataset.e), s = i.type === 'password'; i.type = s ? 'text' : 'password'; b.textContent = s ? '🙈' : '👁'; b.setAttribute('aria-label', s ? 'Sembunyikan sandi' : 'Tampilkan sandi'); i.focus(); });
 let S = JSON.parse(localStorage.getItem('sesi') || 'null'), view = 'home', DATA = null;
@@ -43,10 +53,10 @@ function render() {
   document.body.classList.toggle('pub', !S); if (!S || S.me.role !== 'admin') document.body.classList.remove('adm');
   if (!S) return a.innerHTML = pubView(), bindPub();
   if (S.me.role === 'admin') return adminRender(a);
-  a.innerHTML = ({ home: homeView, form: formView, list: listView })[view]() + nav(); bindNav(); if (view === 'form') bindForm();
+  a.innerHTML = `<header class="opbar brand">${brandMark(40)}${brandName()}</header>` + ({ home: homeView, form: formView, list: listView })[view]() + nav(); bindNav(); if (view === 'form') bindForm();
 }
 function loginView() {
-  return `<div class="card lc"><h1>Masuk</h1><p class="mu">Pengajuan data sekolah, tercatat dan terpantau.</p>
+  return `<div class="card lc"><div style="display:flex;justify-content:center;margin-bottom:8px">${brandMark(64)}</div><h1 style="text-align:center">Masuk</h1><p class="mu">Pengajuan data sekolah, tercatat dan terpantau.</p>
   <label for="u">Nama pengguna <span class="req">*</span></label><input id="u" autocomplete="username" autocapitalize="none">
   <label for="p">Kata sandi <span class="req">*</span></label>${pwBox('p', '', 'current-password')}
   <button class="btn" id="go">Masuk</button><p class="mu" style="text-align:center">Akun didaftarkan oleh Admin Dapodik Dinas Pendidikan.</p></div>`;
@@ -99,16 +109,16 @@ function bindForm() {
   };
 }
 addEventListener('hashchange', () => { if (!S) { render(); window.scrollTo(0, 0); } });
-addEventListener('DOMContentLoaded', () => { render(); if (S) muat(); });
+addEventListener('DOMContentLoaded', () => { render(); if (S) muat(); loadBrand(); });
 
 // ---- Halaman depan (publik): Beranda, Tentang, Login ----
 const pg = () => { const h = location.hash.slice(1); return h === 'tentang' || h === 'login' ? h : 'beranda'; };
 function pubView() {
   const p = pg(), L = (k, t) => `<a href="#${k}" class="nl ${p === k ? 'on' : ''}">${t}</a>`;
-  const bar = `<header class="pnav"><a href="#beranda" class="brand"><span class="ic" style="width:36px;height:36px;font-size:18px">🗂</span><span><b>SIAP Data</b><small class="mu">Dinas Pendidikan</small></span></a><div class="pl">${L('beranda', 'Beranda')}${L('tentang', 'Tentang')}<a href="#login" class="btn sm lk">Login</a><button class="btn g sm" id="tm" aria-label="Ganti tema">🌓</button></div></header>`;
-  const foot = `<footer class="mu" style="text-align:center;margin-top:32px;padding:16px 0">© ${new Date().getFullYear()} SIAP Data · Dinas Pendidikan</footer>`;
+  const bar = `<header class="pnav"><a href="#beranda" class="brand">${brandMark(40)}${brandName()}</a><div class="pl">${L('beranda', 'Beranda')}${L('tentang', 'Tentang')}<a href="#login" class="btn sm lk">Login</a><button class="btn g sm" id="tm" aria-label="Ganti tema">🌓</button></div></header>`;
+  const foot = `<footer class="mu" style="text-align:center;margin-top:32px;padding:16px 0">© ${new Date().getFullYear()} ${esc(BR.nama)} · ${esc(BR.sub)}</footer>`;
   if (p === 'login') return bar + loginView() + foot;
-  if (p === 'tentang') return bar + `<section class="hero"><h1>Tentang SIAP Data</h1><p class="mu big">SIAP Data adalah tempat resmi bagi sekolah untuk mengirim pengajuan data kepada Admin Dapodik di Dinas Pendidikan. Pengajuan yang dulu masuk lewat chat dan mudah hilang kini tercatat rapi, punya status yang jelas, dan bisa dilacak kapan saja.</p></section>
+  if (p === 'tentang') return bar + `<section class="hero"><h1>Tentang ${esc(BR.nama)}</h1><p class="mu big">${esc(BR.nama)} adalah tempat resmi bagi sekolah untuk mengirim pengajuan data kepada Admin Dapodik di Dinas Pendidikan. Pengajuan yang dulu masuk lewat chat dan mudah hilang kini tercatat rapi, punya status yang jelas, dan bisa dilacak kapan saja.</p></section>
   <h2>Siapa yang memakai</h2><div class="gd">${[['🧑‍💼', 'Operator sekolah', 'Mengisi pengajuan, termasuk pengajuan untuk guru, dan memantau statusnya di akun sekolah.'], ['🏫', 'Kepala sekolah', 'Melihat pengajuan di sekolahnya sendiri beserta statusnya.'], ['🛠', 'Admin Dapodik', 'Memeriksa pengajuan dari semua sekolah, mengubah status, dan menulis catatan.']].map(([i, t, d]) => `<div class="card fc"><div class="ic">${i}</div><div><b>${t}</b><div class="mu">${d}</div></div></div>`).join('')}</div>
   <h2>Keamanan data</h2><div class="card"><p style="margin:0">Aplikasi hanya dapat dibuka dengan akun yang didaftarkan oleh Admin Dapodik. Setiap pengguna hanya melihat data sesuai perannya, dan data pribadi seperti NIK dan NISN tidak terbuka untuk umum.</p></div>
   <h2>Belum punya akun?</h2><div class="card"><p style="margin:0 0 12px">Akun sekolah didaftarkan oleh Admin Dapodik Dinas Pendidikan. Silakan hubungi admin melalui jalur resmi dinas untuk meminta akun.</p><a href="#login" class="btn lk">Sudah punya akun? Login</a></div>` + foot;
