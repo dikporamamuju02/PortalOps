@@ -2,17 +2,18 @@
 let icBaru = {}, imp = null; // ikon gambar tertunda & proses impor akun
 let kol = [], mdef = {}; // pembuat menu pengajuan
 let logoBaru; // undefined = logo tidak diubah, '' = hapus logo
+sbOpen.s = false; // grup Pengaturan tertutup sampai dibuka
 let av = 'dash', q = '', fst = 'Semua', fjn = 'Semua', AK = null, sel = null, pre = null;
 const STS = Object.keys(ST), when = t => { const m = (Date.now() - new Date(t)) / 6e4; return m < 60 ? Math.max(1, m | 0) + ' mnt lalu' : m < 1440 ? (m / 60 | 0) + ' jam lalu' : (m / 1440 | 0) + ' hari lalu'; };
 const cnt = s => rows().filter(o => o.status === s).length;
 
 function adminRender(a) {
   document.body.classList.add('adm');
-  const body = { dash: dashV, tabel: tabelV, kanban: kanbanV, akun: akunV, set: setV }[av](), P = { dash: 'Beranda', tabel: 'Semua Pengajuan', kanban: 'Papan Kanban', akun: 'Kelola Akun', set: 'Pengaturan' };
-  const o = { act: av, crumb: P[av], ic: ico(av, '📌'), body, nama: 'Admin Dapodik', peran: 'Admin', help: 'admin', rr: () => adminRender(a), go: k => { av = k; if (k === 'akun' && !AK) loadAk(); adminRender(a); window.scrollTo(0, 0); },
-    menu: [{ k: 'dash', i: ico('dash', '🏠'), l: 'Beranda' }, { g: 'p', i: ico('tabel', '📥'), l: 'Pengajuan', badge: cnt('Menunggu') || '', kids: [{ k: 'tabel', i: ico('tabel', '📥'), l: 'Semua Pengajuan' }, { k: 'kanban', i: ico('kanban', '🗂'), l: 'Papan Kanban' }] }, { k: 'akun', i: ico('akun', '👥'), l: 'Kelola Akun' }, { k: 'set', i: ico('set', '⚙️'), l: 'Pengaturan' }] };
+  const body = av.startsWith('set_') ? setV(av) : { dash: dashV, tabel: tabelV, kanban: kanbanV, akun: akunV }[av](), P = { dash: 'Beranda', tabel: 'Semua Pengajuan', kanban: 'Papan Kanban', akun: 'Kelola Akun', set_logo: 'Logo & Identitas', set_font: 'Font & Tampilan', set_ikon: 'Ikon Menu', set_menu: 'Menu Pengajuan', set_aman: 'Keamanan' };
+  const o = { act: av, crumb: P[av], ic: ico(av.startsWith('set_') ? 'set' : av, '📌'), body, nama: 'Admin Dapodik', peran: 'Admin', help: 'admin', rr: () => adminRender(a), go: k => { av = k; if (k.startsWith('set_')) sbOpen.s = true; if (k === 'akun' && !AK) loadAk(); adminRender(a); window.scrollTo(0, 0); },
+    menu: [{ k: 'dash', i: ico('dash', '🏠'), l: 'Beranda' }, { g: 'p', i: ico('tabel', '📥'), l: 'Pengajuan', badge: cnt('Menunggu') || '', kids: [{ k: 'tabel', i: ico('tabel', '📥'), l: 'Semua Pengajuan' }, { k: 'kanban', i: ico('kanban', '🗂'), l: 'Papan Kanban' }] }, { k: 'akun', i: ico('akun', '👥'), l: 'Kelola Akun' }, { g: 's', i: ico('set', '⚙️'), l: 'Pengaturan', kids: [{ k: 'set_logo', i: '🖼', l: 'Logo & Identitas' }, { k: 'set_font', i: '🔤', l: 'Font & Tampilan' }, { k: 'set_ikon', i: '🧩', l: 'Ikon Menu' }, { k: 'set_menu', i: '🗂', l: 'Menu Pengajuan' }, { k: 'set_aman', i: '🔒', l: 'Keamanan' }] }] };
   a.innerHTML = shell(o) + '<div class="dr" id="dr"></div>'; shellBind(a, o);
-  if (av === 'tabel') bindTabel(); if (av === 'kanban') bindKanban(); if (av === 'akun') bindAkun(); if (av === 'set') bindSet(); if (sel) openDr(sel, pre);
+  if (av === 'tabel') bindTabel(); if (av === 'kanban') bindKanban(); if (av === 'akun') bindAkun(); if (av.startsWith('set_')) bindSet(); if (sel) openDr(sel, pre);
 }
 const skA = () => '<div class="sk"></div>'.repeat(3);
 
@@ -157,29 +158,35 @@ function bindAkun() {
 }
 
 // ---- Pengaturan ----
-function setV() {
-  const t = tampil(), tm = document.documentElement.dataset.tema;
-  return `<h1>Pengaturan</h1><p class="mu">Tampilan dan keamanan akun admin</p>
-  <div class="card"><h2 style="margin:0 0 8px">Tampilan</h2>
-  <label>Tema</label><div class="seg" id="sgt"><button data-th="dark" class="${tm !== 'light' ? 'on' : ''}">🌙 Gelap</button><button data-th="light" class="${tm === 'light' ? 'on' : ''}">☀️ Terang</button></div>
-  <label>Ukuran tulisan</label><div class="seg" id="sgz">${Object.keys(ZOOMS).map(z => `<button data-z="${z}" class="${(t.z || 'Normal') === z ? 'on' : ''}">${z}</button>`).join('')}</div>
-  <p class="mu" style="margin-top:12px">Contoh: Pengajuan perbaikan data siswa SDN 01 Sukamaju, NISN 0094827163.</p></div>
-  <div class="card"><h2 style="margin:0 0 4px">Identitas, logo & tampilan</h2><p class="mu" style="margin-top:0">Berlaku di semua halaman dan untuk semua pengguna.</p>
-  <div class="row" style="justify-content:flex-start;gap:16px;flex-wrap:wrap"><span class="pv ${(logoBaru === undefined ? BR.logo : logoBaru) ? 'has' : ''} ${CF.lk ? 'bd' : ''}" id="lgp" style="width:72px;height:72px;font-size:34px">${(logoBaru === undefined ? BR.logo : logoBaru) ? `<img src="${esc(logoBaru === undefined ? BR.logo : logoBaru)}" alt="">` : '🗂'}</span>
+const EMO = `<datalist id="emo">${['🏠', '📥', '🗂', '👥', '⚙️', '📋', '📊', '🔔', '🏫', '📁', '📝', '🔑', '🧾', '📌', '⭐', '🎓', '📣', '🛠'].map(e => `<option value="${e}">`).join('')}</datalist>`;
+function setV(sec) {
+  const tm = document.documentElement.dataset.tema, lg = logoBaru === undefined ? BR.logo : logoBaru;
+  const S_ = {
+    set_logo: () => `<h1>Logo & Identitas</h1><p class="mu">Ganti logo, nama aplikasi, dan bentuk bingkai logo</p>
+  <div class="card"><div class="row" style="justify-content:flex-start;gap:16px;flex-wrap:wrap"><span class="pv ${lg ? 'has' : ''} ${CF.lk ? 'bd' : ''}" id="lgp" style="width:72px;height:72px;font-size:34px">${lg ? `<img src="${esc(lg)}" alt="">` : '🗂'}</span>
   <div style="flex:1;min-width:220px"><input id="lgf" type="file" accept="image/png,image/jpeg,image/webp" style="padding-top:10px"><button class="btn g sm" id="lgx" style="margin-top:8px">Hapus logo</button><p class="mu" style="margin:8px 0 0">PNG, JPG, atau WebP. Otomatis diperkecil.</p></div></div>
   <label>Nama aplikasi</label><input id="bnm" maxlength="40" value="${esc(BR.nama)}"><label>Subjudul</label><input id="bsb" maxlength="60" value="${esc(BR.sub)}">
   <label>Ukuran bingkai logo: <b id="fsv">${CF.fs}</b> px</label><input type="range" id="fs" min="28" max="96" value="${CF.fs}">
   <label>Ukuran logo di dalam bingkai: <b id="lpv">${CF.lp}</b>%</label><input type="range" id="lp" min="40" max="100" value="${CF.lp}">
   <label>Bentuk bingkai</label><select id="lb">${[['membulat', 'Sudut membulat'], ['lingkaran', 'Lingkaran'], ['persegi', 'Persegi']].map(([v, t]) => `<option value="${v}" ${CF.lb === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
   <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="lk" ${CF.lk ? 'checked' : ''}> Beri garis tepi pada bingkai</label>
-  <label>Ikon menu admin <span class="mu">(ketik emoji, atau unggah gambar sendiri)</span></label><div class="g2">${[['dash', 'Beranda'], ['tabel', 'Pengajuan'], ['kanban', 'Kanban'], ['akun', 'Akun'], ['set', 'Pengaturan']].map(([k, l]) => `<div class="card" style="padding:10px;margin:0"><span class="mu">${l}</span><div class="row" style="justify-content:flex-start;gap:8px;margin:6px 0"><span class="mi-pv" id="icp_${k}">${icPrev(k)}</span><input data-ic="${k}" value="${esc(CF.ic[k])}" maxlength="8" list="emo"></div><input type="file" data-icf="${k}" accept="image/png,image/jpeg,image/webp" style="padding-top:10px;height:44px;font-size:12px"><button class="btn g sm" data-icx="${k}" style="margin-top:6px">Hapus gambar</button></div>`).join('')}</div>
-  <datalist id="emo">${['🏠', '📥', '🗂', '👥', '⚙️', '📋', '📊', '🔔', '🏫', '📁', '📝', '🔑', '🧾', '📌', '⭐', '🎓', '📣', '🛠'].map(e => `<option value="${e}">`).join('')}</datalist>
+  <button class="btn" id="bsv">Simpan logo & identitas</button></div>`,
+    set_font: () => `<h1>Font & Tampilan</h1><p class="mu">Jenis dan ukuran font berlaku untuk semua pengguna aplikasi</p>
+  <div class="card"><label>Tema (hanya di perangkat ini)</label><div class="seg" id="sgt"><button data-th="light" class="${tm === 'light' ? 'on' : ''}">☀️ Terang</button><button data-th="dark" class="${tm !== 'light' ? 'on' : ''}">🌙 Gelap</button></div>
   <label>Jenis font</label><select id="fnt">${FONT_LIST.map(f => `<option ${CF.font === f ? 'selected' : ''}>${f}</option>`).join('')}</select>
-  <button class="btn" id="bsv">Simpan identitas & tampilan</button></div>
-  <div class="card"><h2 style="margin:0 0 4px">Menu pengajuan</h2><p class="mu" style="margin-top:0">Nonaktifkan menu yang tidak dipakai, atau tambah menu baru dengan kolom sendiri.</p>
-  ${Object.keys(MENU).map(k => { const off = (CF.off || []).includes(k); return `<div class="row" style="padding:8px 0;border-bottom:1px solid var(--bd)"><span>${esc(MENU[k].i)} ${esc(MENU[k].t)}${BASE[k] ? '' : ' <span class="mu">(baru)</span>'}</span><button class="pill ${off ? '' : 's2'}" style="background:none;cursor:pointer;min-height:32px" data-mt="${k}">${off ? '⊘ Nonaktif' : '● Aktif'}</button></div>`; }).join('')}
-  <button class="btn g" id="mtb">+ Tambah menu pengajuan</button><div id="mtf"></div></div>
-  <div class="card"><h2 style="margin:0 0 8px">Ganti sandi admin</h2><label>Sandi saat ini</label>${pwBox('pl', '', 'current-password')}<label>Sandi baru</label>${pwBox('pb', 'Minimal 8 karakter, huruf dan angka')}<label>Ulangi sandi baru</label>${pwBox('pu')}<button class="btn" id="psv">Simpan sandi baru</button></div>`;
+  <label>Ukuran font aplikasi: <b id="fzv">${CF.fz}</b>%</label><input type="range" id="fz" min="80" max="160" step="5" value="${CF.fz}">
+  <div class="card" style="margin:12px 0 0"><b>Contoh tampilan</b><p style="margin:6px 0 0">Pengajuan perbaikan data siswa SDN 01 Sukamaju, NISN 0094827163.</p></div>
+  <button class="btn" id="fnv">Simpan font & ukuran</button></div>`,
+    set_ikon: () => `<h1>Ikon Menu</h1><p class="mu">Ketik emoji, atau unggah gambar sendiri untuk tiap menu admin</p>
+  <div class="card"><div class="g2">${[['dash', 'Beranda'], ['tabel', 'Pengajuan'], ['kanban', 'Kanban'], ['akun', 'Akun'], ['set', 'Pengaturan']].map(([k, l]) => `<div class="card" style="padding:10px;margin:0"><span class="mu">${l}</span><div class="row" style="justify-content:flex-start;gap:8px;margin:6px 0"><span class="mi-pv" id="icp_${k}">${icPrev(k)}</span><input data-ic="${k}" value="${esc(CF.ic[k])}" maxlength="8" list="emo"></div><input type="file" data-icf="${k}" accept="image/png,image/jpeg,image/webp" style="padding-top:10px;height:44px;font-size:12px"><button class="btn g sm" data-icx="${k}" style="margin-top:6px">Hapus gambar</button></div>`).join('')}</div>${EMO}
+  <button class="btn" id="isv">Simpan ikon</button></div>`,
+    set_menu: () => `<h1>Menu Pengajuan</h1><p class="mu">Aktifkan, nonaktifkan, atau tambah menu pengajuan baru dengan kolom sendiri</p>
+  <div class="card">${Object.keys(MENU).map(k => { const off = (CF.off || []).includes(k); return `<div class="row" style="padding:8px 0;border-bottom:1px solid var(--bd)"><span>${esc(MENU[k].i)} ${esc(MENU[k].t)}${BASE[k] ? '' : ' <span class="mu">(baru)</span>'}</span><button class="pill ${off ? '' : 's2'}" style="background:none;cursor:pointer;min-height:32px" data-mt="${k}">${off ? '⊘ Nonaktif' : '● Aktif'}</button></div>`; }).join('')}
+  <button class="btn g" id="mtb">+ Tambah menu pengajuan</button><div id="mtf"></div>${EMO}</div>`,
+    set_aman: () => `<h1>Keamanan</h1><p class="mu">Ganti sandi akun admin</p>
+  <div class="card"><label>Sandi saat ini</label>${pwBox('pl', '', 'current-password')}<label>Sandi baru</label>${pwBox('pb', 'Minimal 8 karakter, huruf dan angka')}<label>Ulangi sandi baru</label>${pwBox('pu')}<button class="btn" id="psv">Simpan sandi baru</button></div>`
+  };
+  return (S_[sec] || S_.set_logo)();
 }
 function builder() {
   const T = [['teks', 'Teks'], ['angka', 'Angka'], ['pilihan', 'Pilihan'], ['area', 'Teks panjang']];
@@ -195,6 +202,7 @@ function kecil(file, ukuran = [192, 160, 128, 96, 64], batas = 45000) { // perke
 }
 function pvLogo() { const l = logoBaru === undefined ? BR.logo : logoBaru, p = $('#lgp'); p.classList.toggle('has', !!l); p.innerHTML = l ? `<img src="${esc(l)}" alt="">` : '🗂'; }
 function bindSet() {
+  const $ = s => document.querySelector(s) || {}; // elemen yang tidak ada di bagian ini diabaikan
   const rr = () => adminRender($('#app'));
   $('#lgf').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { logoBaru = await kecil(f); pvLogo(); toast('Logo siap. Klik Simpan identitas.'); } catch (x) { toast('Gambar tidak bisa diproses. Coba berkas lain.', 1); } };
   $('#lgx').onclick = () => { logoBaru = ''; pvLogo(); };
@@ -206,14 +214,16 @@ function bindSet() {
   $('#lb').onchange = e => { CF.lb = e.target.value; paintBrand(); };
   $('#lk').onchange = e => { CF.lk = e.target.checked ? 1 : 0; paintBrand(); };
   $('#fnt').onchange = e => { CF.font = e.target.value; applyFont(); };
-  $('#bsv').onclick = async () => { const b = $('#bsv'); b.disabled = true; const ic = {}; document.querySelectorAll('[data-ic]').forEach(i => ic[i.dataset.ic] = i.value); const body = { nama: $('#bnm').value, sub: $('#bsb').value, icimg: icBaru, fs: CF.fs, lp: CF.lp, lb: CF.lb, lk: CF.lk, font: CF.font, ic }; if (logoBaru !== undefined) body.logo = logoBaru; const r = await api('pengSimpan', body); b.disabled = false; if (!r.success) return toast(r.message, 1); logoBaru = undefined; icBaru = {}; setCfg(r); adminRender($('#app')); toast('Pengaturan disimpan.'); };
+  $('#bsv').onclick = async () => { const b = $('#bsv'); b.disabled = true; const body = { nama: $('#bnm').value, sub: $('#bsb').value, fs: CF.fs, lp: CF.lp, lb: CF.lb, lk: CF.lk }; if (logoBaru !== undefined) body.logo = logoBaru; const r = await api('pengSimpan', body); b.disabled = false; if (!r.success) return toast(r.message, 1); logoBaru = undefined; setCfg(r); adminRender($('#app')); toast('Logo & identitas disimpan.'); };
+  $('#fz').oninput = e => { CF.fz = +e.target.value; $('#fzv').textContent = CF.fz; applyFont(); };
+  $('#fnv').onclick = async () => { const r = await api('pengSimpan', { font: CF.font, fz: CF.fz }); if (!r.success) return toast(r.message, 1); setCfg(r); adminRender($('#app')); toast('Font & ukuran disimpan.'); };
+  $('#isv').onclick = async () => { const ic = {}; document.querySelectorAll('[data-ic]').forEach(i => ic[i.dataset.ic] = i.value); const r = await api('pengSimpan', { ic, icimg: icBaru }); if (!r.success) return toast(r.message, 1); icBaru = {}; setCfg(r); adminRender($('#app')); toast('Ikon menu disimpan.'); };
   document.querySelectorAll('[data-mt]').forEach(b => b.onclick = async () => { const id = b.dataset.mt, off = CF.off || (CF.off = []), i = off.indexOf(id); if (i >= 0) off.splice(i, 1); else off.push(id); adminRender($('#app')); const r = await api('jenisSimpan', { op: 'toggle', id }); if (!r.success) { const j = off.indexOf(id); if (j >= 0) off.splice(j, 1); else off.push(id); adminRender($('#app')); return toast(r.message, 1); } setCfg(r); });
   $('#mtb').onclick = () => { mdef = { t: '', d: '', i: '📄' }; kol = [{ l: '', y: 'teks', w: true, len: '', o: '' }]; builder(); };
   const mf = $('#mtf');
   mf.oninput = e => { const t = e.target; if (t.dataset.m) mdef[t.dataset.m] = t.value; else if (t.dataset.k !== undefined) { kol[+t.dataset.k][t.dataset.p] = t.type === 'checkbox' ? t.checked : t.value; if (t.dataset.p === 'y') builder(); } };
   mf.onclick = async e => { const t = e.target.closest('button'); if (!t) return; if (t.id === 'mk') { kol.push({ l: '', y: 'teks', w: true, len: '', o: '' }); builder(); } else if (t.dataset.kx !== undefined) { kol.splice(+t.dataset.kx, 1); builder(); } else if (t.id === 'mb') { mf.innerHTML = ''; } else if (t.id === 'ms') { t.disabled = true; const r = await api('jenisSimpan', { op: 'tambah', t: mdef.t, d: mdef.d, i: mdef.i, f: kol }); t.disabled = false; if (!r.success) return toast(r.message, 1); setCfg(r); adminRender($('#app')); toast('Menu pengajuan baru ditambahkan.'); } };
   $('#sgt').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (document.documentElement.dataset.tema !== b.dataset.th) toggleTema(); rr(); };
-  $('#sgz').onclick = e => { const b = e.target.closest('button'); if (b) { tampil({ z: b.dataset.z }); rr(); } };
   $('#psv').onclick = async () => { if ($('#pb').value !== $('#pu').value) return toast('Ulangi sandi tidak sama.', 1); const r = await api('sandiSaya', { lama: $('#pl').value, baru: $('#pb').value }); if (!r.success) return toast(r.message, 1); toast('Sandi berhasil diganti.'); ['pl', 'pb', 'pu'].forEach(i => $('#' + i).value = ''); };
 }
 // Muat data admin & prefetch daftar akun saat senggang (tanpa menunda tampilan)
