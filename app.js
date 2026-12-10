@@ -10,14 +10,14 @@ const BASE = {
   kode: { t: 'Kode registrasi sekolah', i: '🏫', d: 'Minta kode registrasi baru untuk instalasi Dapodik.', f: [F('npsn_sekolah', 'NPSN', '8 digit'), F('nama_operator', 'Nama operator', ''), F('alasan', 'Alasan permintaan', '', { area: 1 })], j: 'nama_operator' },
   pdbaru: { t: 'Peserta didik baru', i: '🎓', d: 'Pengajuan input siswa baru atau mutasi masuk.', f: [F('nama_siswa', 'Nama siswa', ''), F('nisn', 'NISN', '10 digit angka', { len: 10 }), F('nik', 'NIK', '16 digit angka', { len: 16 }), F('ttl', 'Tempat & tanggal lahir', ''), F('nama_ibu', 'Nama ibu', ''), F('kelas_tujuan', 'Kelas tujuan', 'Contoh: Kelas 1A')], j: 'nama_siswa' }
 };
-const CF0 = { fz: 100, fs: 40, lp: 100, lb: 'membulat', lk: 0, font: 'Plus Jakarta Sans', ic: { dash: '🏠', tabel: '📥', semua: '📥', kanban: '🗂', akun: '👥', set: '⚙️', set_logo: '🖼', set_font: '🔤', set_ikon: '🧩', set_menu: '🗂', set_aman: '🔒', ajukan: '📝', status: '📋' }, off: [], jenis: [], icimg: {}, jic: {} };
+const CF0 = { fz: 100, fs: 40, lp: 100, lb: 'membulat', lk: 0, font: 'Plus Jakarta Sans', ic: { dash: '🏠', tabel: '📥', semua: '📥', kanban: '🗂', akun: '👥', set: '⚙️', set_logo: '🖼', set_font: '🔤', set_ikon: '🧩', set_menu: '🗂', set_aman: '🔒', ajukan: '📝', status: '📋' }, off: [], jenis: [], icimg: {}, jic: {}, jimg: {} };
 const cfMerge = c => ({ ...CF0, ...(c || {}), ic: { ...CF0.ic, ...((c || {}).ic || {}) } });
 let CF = (() => { try { return cfMerge(JSON.parse(localStorage.getItem('cf'))); } catch (e) { return cfMerge(); } })();
 let MENU;
 function buildMenu() { // menu bawaan + menu buatan admin; jenis tak dikenal tidak membuat error
   const m = { ...BASE }; (CF.jenis || []).forEach(j => m[j.id] = { t: j.t, i: j.i || '📄', d: j.d || '', j: j.f[0].n, f: j.f.map(x => F(x.n, x.l, '', { len: x.y === 'angka' ? x.len : undefined, num: x.y === 'angka', opt: x.y === 'pilihan' ? x.o : undefined, area: x.y === 'area', opsi: !x.w })) });
-  Object.keys(m).forEach(k => { const v = (CF.jic || {})[k]; if (v) m[k] = { ...m[k], i: v }; }); // ikon menu pengajuan yang diganti admin
-  MENU = new Proxy(m, { get: (t, k) => (k in t || typeof k === 'symbol') ? t[k] : { t: String(k), i: '📄', d: '', f: [], j: 'id' } });
+  Object.keys(m).forEach(k => { const e = (CF.jic || {})[k] || m[k].i, g = (CF.jimg || {})[k]; m[k] = { ...m[k], e, i: g ? `<img class="mi" src="${esc(g)}" alt="">` : esc(e) }; }); // e = emoji, i = HTML ikon (gambar bila ada)
+  MENU = new Proxy(m, { get: (t, k) => (k in t || typeof k === 'symbol') ? t[k] : { t: String(k), i: '📄', e: '📄', d: '', f: [], j: 'id' } });
 }
 buildMenu();
 const ico = (key, fb) => key && CF.icimg && CF.icimg[key] ? `<img class="mi" src="${esc(CF.icimg[key])}" alt="">` : esc(key && CF.ic[key] ? CF.ic[key] : fb);

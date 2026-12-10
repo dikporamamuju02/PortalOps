@@ -102,3 +102,4 @@ body.sh #app{max-width:none;padding:0}body.adm #app{display:block}
 .hb a.lk{background:#fff;color:#1D5FE0}.hb a.btn.g.lk{background:transparent;border:2px solid rgba(255,255,255,.85);color:#fff}
 .gd{grid-template-columns:repeat(auto-fit,minmax(290px,1fr))}.gd .fc{padding:20px}.gd .fc b{font-size:19px}.gd .fc .mu{font-size:15px;margin-top:2px}.gd .fc .ic{width:54px;height:54px;font-size:26px}
 @media(max-width:560px){.hero.hb{padding:28px 20px}.hero a.lk{width:100%}}
+.ic .mi{width:28px;height:28px}.gd .fc .ic .mi{width:34px;height:34px}
