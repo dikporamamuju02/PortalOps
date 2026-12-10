@@ -59,16 +59,19 @@ async function muat(force) { // render dari cache lokal dulu, lalu segarkan di l
   if (c && !DATA) { DATA = c; render(); }
   if (!c || force || Date.now() - (c.at || 0) > 20000) { const r = await api('list'); if (r.success) { DATA = { rows: r.data, at: Date.now() }; localStorage.setItem('data_' + S.me.username, JSON.stringify(DATA)); render(); } else if (!c) { toast(r.message, 1); } }
 }
-function toggleTema() { const t = document.documentElement.dataset.tema === 'light' ? 'dark' : 'light'; document.documentElement.dataset.tema = t; try { localStorage.setItem('tema', t); } catch (e) {} document.querySelector('meta[name=theme-color]').content = t === 'light' ? '#F4F6FB' : '#05070D'; }
+function toggleTema() { const t = document.documentElement.dataset.tema === 'light' ? 'dark' : 'light'; document.documentElement.dataset.tema = t; try { localStorage.setItem('tema', t); } catch (e) {} document.querySelector('meta[name=theme-color]').content = t === 'light' ? '#F4F7FB' : '#05070D'; const b = document.getElementById('tm'); if (b && b.classList.contains('ib')) b.textContent = t === 'light' ? '☀️' : '🌙'; }
 const logout = () => { localStorage.removeItem('sesi'); S = null; DATA = null; render(); };
 
 // ---- Tampilan ----
 function render() {
   const a = $('#app');
-  document.body.classList.toggle('pub', !S); if (!S || S.me.role !== 'admin') document.body.classList.remove('adm');
+  document.body.classList.toggle('pub', !S); document.body.classList.toggle('sh', !!S); if (!S || S.me.role !== 'admin') document.body.classList.remove('adm');
   if (!S) return a.innerHTML = pubView(), bindPub();
   if (S.me.role === 'admin') return adminRender(a);
-  a.innerHTML = `<header class="opbar brand">${brandMark(40)}${brandName()}</header>` + ({ home: homeView, form: formView, list: listView })[view]() + nav(); bindNav(); if (view === 'form') bindForm();
+  const ok = S.me.role === 'operator', P = { home: 'Beranda', form: 'Ajukan Baru', list: 'Status Pengajuan' }; if (view === 'form' && !ok) view = 'home';
+  const o = { act: view, crumb: P[view], ic: view === 'form' ? '📝' : ico(view === 'home' ? 'dash' : 'tabel', '📋'), body: ({ home: homeView, form: formView, list: listView })[view](), nama: S.me.sekolah, peran: ok ? 'Operator' : 'Kepala Sekolah', help: S.me.role, rr: render, go: k => { view = k; render(); window.scrollTo(0, 0); },
+    menu: [{ k: 'home', i: ico('dash', '🏠'), l: 'Beranda' }, { g: 'p', i: ico('tabel', '📋'), l: 'Pengajuan', kids: [...(ok ? [{ k: 'form', i: '📝', l: 'Ajukan Baru' }] : []), { k: 'list', i: ico('tabel', '📋'), l: 'Status Pengajuan' }] }] };
+  a.innerHTML = shell(o); shellBind(a, o); if (view === 'form') bindForm();
 }
 function loginView() {
   return `<div class="card lc"><div style="display:flex;justify-content:center;margin-bottom:8px">${brandMark(64)}</div><h1 style="text-align:center">Masuk</h1><p class="mu">Pengajuan data sekolah, tercatat dan terpantau.</p>
@@ -143,3 +146,37 @@ function pubView() {
   <div class="card"><div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap"><b>Status pengajuan:</b>${Object.keys(ST).map(pill).join('')}</div></div>` + foot;
 }
 function bindPub() { $('#tm').onclick = toggleTema; if (pg() === 'login') bindLogin(); }
+
+// ---- Kerangka halaman ala Verval PTK: sidebar kiri, bilah atas, banner biru ----
+let sbHide = false; const sbOpen = {};
+const SHELL_RE = /^\s*(?:<p class="mu">([\s\S]*?)<\/p>)?\s*<h1[^>]*>([\s\S]*?)<\/h1>\s*(?:<p class="mu"[^>]*>([\s\S]*?)<\/p>)?/;
+const temaIc = () => document.documentElement.dataset.tema === 'light' ? '☀️' : '🌙';
+function shell(o) { // o: { menu, act, crumb, ic, body, nama, peran, help }  — judul banner diambil dari <h1> di awal isi halaman
+  let t = o.crumb, sub = '', body = o.body; const m = SHELL_RE.exec(body);
+  if (m) { t = m[2].replace(/<br\s*\/?>/gi, ' '); sub = m[3] || m[1] || ''; body = body.slice(m[0].length); }
+  const it = (x, kid) => `<button class="si ${kid ? 'kid' : ''} ${o.act === x.k ? 'on' : ''}" data-go="${x.k}"><span class="sic">${x.i}</span>${x.l}${x.badge ? `<span class="bd">${x.badge}</span>` : ''}</button>`;
+  const gr = x => { const on = x.kids.some(c => c.k === o.act), op = sbOpen[x.g] ?? true; return `<button class="si ${on ? 'on' : ''}" data-gr="${x.g}"><span class="sic">${x.i}</span>${x.l}${x.badge ? `<span class="bd">${x.badge}</span>` : ''}<span class="mu" style="${x.badge ? '' : 'margin-left:auto'}">${op ? '▴' : '▾'}</span></button>${op ? `<div class="kids">${x.kids.map(c => it(c, 1)).join('')}</div>` : ''}`; };
+  const ini = esc(((o.nama || '?').trim()[0] || '?').toUpperCase());
+  return `<div class="app"><aside class="sb ${sbHide ? 'hide' : ''}" id="sb"><div class="sbh brand">${brandMark(40)}${brandName()}</div><div class="sec">Ruang kerja</div>${o.menu.map(x => x.kids ? gr(x) : it(x)).join('')}
+  <div class="sbf"><button class="card pd" id="pdn"><span class="sic">📖</span><span><b style="display:block;font-size:14px">Perlu panduan?</b><small class="mu">Pelajari alur layanan ${esc(BR.nama)}</small></span></button><p class="mu" style="font-size:11px;margin:12px 4px 0">${esc(BR.sub)}</p></div></aside><div class="ov" id="ov"></div>
+  <div class="mn"><header class="top"><button class="ib" id="hb" aria-label="Buka atau tutup menu">☰</button><div class="crumb mu">${esc(BR.nama)} <span>›</span> <b style="color:var(--tx)">${esc(o.crumb)}</b></div><div class="grow"></div>
+  <button class="ib" id="tm" aria-label="Ganti tema">${temaIc()}</button><button class="ghost" id="pdn2">❔ <span>Panduan</span></button>
+  <div class="usr"><button class="usb" id="ub"><span class="av">${ini}</span><span class="un"><b>${esc(o.nama)}</b><small class="mu">${esc(o.peran)}</small></span><span class="mu">▾</span></button><div class="ud" id="ud"><button id="kl">↩ Keluar</button></div></div></header>
+  <main class="ct"><section class="bn2"><span class="bi">${o.ic}</span><div><small>${esc(BR.nama)} · ${esc(o.crumb)}</small><h1>${t}</h1>${sub ? `<p>${sub}</p>` : ''}</div></section>${body}</main></div></div>`;
+}
+function shellBind(a, o) {
+  a.querySelectorAll('[data-go]').forEach(b => b.onclick = () => o.go(b.dataset.go));
+  a.querySelectorAll('[data-gr]').forEach(b => b.onclick = () => { const g = b.dataset.gr; sbOpen[g] = !(sbOpen[g] ?? true); o.rr(); });
+  const sb = $('#sb'), ov = $('#ov'), mob = () => innerWidth <= 900;
+  $('#hb').onclick = () => { if (mob()) { sb.classList.toggle('show'); ov.classList.toggle('show'); } else { sbHide = !sbHide; sb.classList.toggle('hide', sbHide); } };
+  ov.onclick = () => { sb.classList.remove('show'); ov.classList.remove('show'); };
+  $('#tm').onclick = toggleTema; $('#pdn').onclick = $('#pdn2').onclick = () => showPanduan(o.help);
+  $('#ub').onclick = e => { e.stopPropagation(); $('#ud').classList.toggle('open'); };
+  $('#kl').onclick = () => { document.body.classList.remove('adm'); logout(); };
+}
+document.addEventListener('click', e => { if (!e.target.closest('.usr')) { const d = $('#ud'); if (d) d.classList.remove('open'); } });
+function showPanduan(role) {
+  const T = { admin: ['Periksa pengajuan di Semua Pengajuan atau Papan Kanban.', 'Buka pengajuan, ubah statusnya, lalu tulis catatan untuk sekolah.', 'Kelola akun dan tampilan aplikasi di menu Pengaturan.'], operator: ['Buka Pengajuan → Ajukan Baru, lalu pilih jenis pengajuan.', 'Isi form dan lampirkan berkas bila diperlukan, lalu kirim.', 'Pantau hasilnya di Status Pengajuan.'], kepsek: ['Buka Pengajuan → Status Pengajuan.', 'Anda dapat melihat semua pengajuan di sekolah Anda beserta statusnya.'] }[role] || [];
+  const d = document.createElement('div'); d.className = 'mdl'; d.innerHTML = `<div class="card"><h2 style="margin:0 0 8px">Panduan singkat</h2><ol style="padding-left:20px;margin:0">${T.map(x => `<li>${esc(x)}</li>`).join('')}</ol><button class="btn" id="mdx">Mengerti</button></div>`;
+  d.onclick = e => { if (e.target === d || e.target.id === 'mdx') d.remove(); }; document.body.appendChild(d);
+}

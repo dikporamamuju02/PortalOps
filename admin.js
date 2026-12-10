@@ -8,12 +8,10 @@ const cnt = s => rows().filter(o => o.status === s).length;
 
 function adminRender(a) {
   document.body.classList.add('adm');
-  const body = { dash: dashV, tabel: tabelV, kanban: kanbanV, akun: akunV, set: setV }[av]();
-  a.innerHTML = `<aside class="side"><div class="brand" style="padding:6px 8px 14px">${brandMark(40)}${brandName()}</div>
-  ${[['dash', '🏠', 'Beranda'], ['tabel', '📥', 'Pengajuan'], ['kanban', '🗂', 'Kanban'], ['akun', '👥', 'Akun'], ['set', '⚙️', 'Pengaturan']].map(([k, i, l]) => `<button data-a="${k}" class="${av === k ? 'on' : ''}">${ico(k, i)} ${l}${k === 'tabel' ? `<span class="bd">${cnt('Menunggu')}</span>` : ''}</button>`).join('')}
-  <button class="lg" id="adout" style="margin-top:auto">↩ Keluar</button></aside><main class="main">${body}</main><div class="dr" id="dr"></div>`;
-  a.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { av = b.dataset.a; if (av === 'akun' && !AK) loadAk(); adminRender(a); });
-  $('#adout').onclick = () => { document.body.classList.remove('adm'); logout(); };
+  const body = { dash: dashV, tabel: tabelV, kanban: kanbanV, akun: akunV, set: setV }[av](), P = { dash: 'Beranda', tabel: 'Semua Pengajuan', kanban: 'Papan Kanban', akun: 'Kelola Akun', set: 'Pengaturan' };
+  const o = { act: av, crumb: P[av], ic: ico(av, '📌'), body, nama: 'Admin Dapodik', peran: 'Admin', help: 'admin', rr: () => adminRender(a), go: k => { av = k; if (k === 'akun' && !AK) loadAk(); adminRender(a); window.scrollTo(0, 0); },
+    menu: [{ k: 'dash', i: ico('dash', '🏠'), l: 'Beranda' }, { g: 'p', i: ico('tabel', '📥'), l: 'Pengajuan', badge: cnt('Menunggu') || '', kids: [{ k: 'tabel', i: ico('tabel', '📥'), l: 'Semua Pengajuan' }, { k: 'kanban', i: ico('kanban', '🗂'), l: 'Papan Kanban' }] }, { k: 'akun', i: ico('akun', '👥'), l: 'Kelola Akun' }, { k: 'set', i: ico('set', '⚙️'), l: 'Pengaturan' }] };
+  a.innerHTML = shell(o) + '<div class="dr" id="dr"></div>'; shellBind(a, o);
   if (av === 'tabel') bindTabel(); if (av === 'kanban') bindKanban(); if (av === 'akun') bindAkun(); if (av === 'set') bindSet(); if (sel) openDr(sel, pre);
 }
 const skA = () => '<div class="sk"></div>'.repeat(3);
@@ -52,7 +50,7 @@ function bindTabel() {
 // ---- Kanban ----
 function kanbanV() {
   if (!DATA) return skA();
-  return `<div class="row"><div><h1>Papan Kanban</h1><p class="mu">Geser kartu antar kolom atau tekan Ubah status</p></div></div><div class="kan">${STS.map(s => { const c = rows().filter(o => o.status === s).slice(0, 30);
+  return `<h1>Papan Kanban</h1><p class="mu">Geser kartu antar kolom atau tekan Ubah status</p><div class="kan">${STS.map(s => { const c = rows().filter(o => o.status === s).slice(0, 30);
     return `<div class="col" data-col="${s}"><div class="row"><b>${pill(s)}</b><span class="mu">${cnt(s)}</span></div><div style="margin-top:10px">${c.map(o => `<div class="kc" draggable="true" data-o="${o.id}"><div class="row"><span class="mono mu">${o.id}</span><span class="mu">${when(o.tanggal)}</span></div><b>${esc(o[MENU[o.jenis].j])}</b><div class="mu">${esc(o.sekolah)}</div><div class="row" style="margin-top:6px"><span class="mu">${MENU[o.jenis].t}</span><button class="btn g sm" data-u="${o.id}">⇄ Ubah</button></div></div>`).join('') || '<p class="mu" style="text-align:center;padding:40px 0">Tarik kartu ke sini</p>'}</div></div>`; }).join('')}</div>`;
 }
 function bindKanban() {
@@ -136,7 +134,7 @@ function impUnduh() {
 }
 async function loadAk() { const r = await api('akunList'); if (r.success) { AK = r.data; adminRender($('#app')); } else toast(r.message, 1); }
 function akunV() {
-  return `<div class="row"><div><h1>Kelola Akun</h1><p class="mu">${AK ? AK.length : '…'} akun operator & kepala sekolah</p></div></div>
+  return `<h1>Kelola Akun</h1><p class="mu">${AK ? AK.length : '…'} akun operator & kepala sekolah</p>
   <div class="card"><div class="row" style="gap:8px;flex-wrap:wrap"><input id="au" placeholder="Nama pengguna" style="flex:1;min-width:140px"><input id="an" placeholder="NPSN" style="flex:1;min-width:100px" inputmode="numeric"><input id="as" placeholder="Nama sekolah" style="flex:2;min-width:160px"><select id="ar" style="width:auto"><option value="operator">Operator</option><option value="kepsek">Kepala sekolah</option></select><div style="flex:2;min-width:200px">${pwBox('ap', 'Sandi (kosongkan = acak)')}</div><button class="btn sm" id="at">+ Tambah akun</button></div><div id="am">${amsg}</div></div>
   <div class="card"><h2 style="margin:0 0 4px">Impor akun operator sekaligus</h2><p class="mu" style="margin-top:0">1) Unduh format · 2) isi di Excel atau Google Sheets, simpan sebagai CSV · 3) unggah di sini. Baris contoh dilewati otomatis.</p>
   <div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap"><button class="btn g sm" id="ifm">⬇ Unduh format (CSV)</button><input type="file" id="iff" accept=".csv,.txt,text/csv" style="flex:1;min-width:200px;padding-top:10px"></div><div id="imv">${impView()}</div></div>
